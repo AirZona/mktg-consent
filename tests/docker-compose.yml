@@ -1,0 +1,19 @@
+name: mktgc-test
+services:
+  db:
+    image: mysql:8.4
+    environment: {MYSQL_DATABASE: wp, MYSQL_USER: wp, MYSQL_PASSWORD: wp, MYSQL_RANDOM_ROOT_PASSWORD: "1"}
+    healthcheck: {test: ["CMD-SHELL","mysqladmin ping -h127.0.0.1 -uwp -pwp"], interval: 3s, retries: 40}
+  wp:
+    image: wordpress:php8.3-apache
+    depends_on: {db: {condition: service_healthy}}
+    ports: ["127.0.0.1:8099:80"]
+    environment: &env {WORDPRESS_DB_HOST: db, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: wp, WORDPRESS_DB_NAME: wp, WORDPRESS_DEBUG: "1"}
+    volumes: ["html:/var/www/html","..:/var/www/html/wp-content/plugins/mktg-consent"]
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: [cli]
+    user: "33:33"
+    environment: *env
+    volumes: ["html:/var/www/html","..:/var/www/html/wp-content/plugins/mktg-consent"]
+volumes: {html: {}}

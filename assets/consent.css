@@ -1,0 +1,91 @@
+/* MKTG Consent theme, on top of vanilla-cookieconsent's base CSS. Values in var(--mc-*) come from the site's settings. */
+#cc-main {
+	--cc-font-family: inherit;
+	--cc-modal-border-radius: var(--mc-radius);
+	--cc-btn-border-radius: min(var(--mc-radius), 10px);
+	--cc-modal-margin: 1.25rem;
+	--cc-btn-primary-bg: var(--mc-accent);
+	--cc-btn-primary-color: var(--mc-on-accent);
+	--cc-btn-primary-border-color: var(--mc-accent);
+	--cc-btn-primary-hover-bg: var(--mc-accent-hover);
+	--cc-btn-primary-hover-border-color: var(--mc-accent-hover);
+	--cc-btn-primary-hover-color: var(--mc-on-accent);
+	--cc-btn-secondary-bg: transparent;
+	--cc-btn-secondary-color: var(--mc-accent-text);
+	--cc-btn-secondary-border-color: var(--mc-accent-text);
+	--cc-btn-secondary-hover-bg: var(--mc-tint);
+	--cc-btn-secondary-hover-color: var(--mc-accent-text);
+	--cc-btn-secondary-hover-border-color: var(--mc-accent-text);
+	--cc-link-color: var(--mc-accent-text);
+	--cc-toggle-on-bg: var(--mc-accent-text);
+	--cc-overlay-bg: rgba(15, 20, 30, .5);
+	--cc-separator-border-color: transparent;
+	--cc-footer-border-color: transparent;
+	font-family: var(--mc-font, inherit);
+}
+html:not(.cc--darkmode) #cc-main { --cc-bg: #fff; --cc-primary-color: #16191f; --cc-secondary-color: #4b5260; --cc-cookie-category-block-bg: #f5f6f8; --cc-cookie-category-block-border: #f5f6f8; --cc-cookie-category-block-hover-bg: #eef0f3; --cc-cookie-category-block-hover-border: #eef0f3; }
+#cc-main .cm, #cc-main .pm { box-shadow: 0 1px 2px rgba(15, 20, 30, .08), 0 18px 50px -8px rgba(15, 20, 30, .28); }
+#cc-main .cm__title { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -.005em; text-wrap: balance; }
+#cc-main .cm__title + .cm__desc { margin-top: .5rem; }
+#cc-main .cm__desc { font-size: .9375rem; line-height: 1.55; padding-bottom: 0; }
+#cc-main .cm__btns { border-top: 0; }
+#cc-main .cm__btn, #cc-main .pm__btn { min-height: 48px; font-size: .9375rem; border-width: 1.5px; transition: background-color .15s, color .15s; }
+#cc-main button:focus-visible, #cc-main a:focus-visible, #cc-main input:focus-visible { outline: 3px solid var(--mc-accent-text); outline-offset: 2px; }
+/* "Choose" sits on the same layer as a plain text button. */
+#cc-main .cm__btn[data-role="show"] { background: transparent; border-color: transparent; color: var(--cc-secondary-color); min-height: 40px; font-weight: 500; }
+#cc-main .cm__btn[data-role="show"]:hover { color: var(--cc-primary-color); background: transparent; border-color: transparent; }
+#cc-main .cm__btn[data-role="show"] > span { border-bottom: 1px solid currentColor; padding-bottom: 1px; }
+#cc-main .mktgc-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .75rem; font-size: .8125rem; }
+#cc-main .mktgc-links a { color: var(--cc-secondary-color); font-weight: 500; background: none; text-decoration: underline; text-underline-offset: 3px; }
+#cc-main .mktgc-links a:hover { color: var(--cc-primary-color); }
+#cc-main .mktgc-logo { display: block; max-height: 32px; max-width: 160px; width: auto; margin: 0 1.75rem .875rem; object-fit: contain; object-position: left; }
+#cc-main .mktgc-id { display: block; font-size: .75rem; color: var(--cc-secondary-color); overflow-wrap: anywhere; }
+
+/* Card: wide, bottom centre, text beside the buttons */
+#cc-main .cm--cloud { max-width: 56rem; }
+#cc-main .cm--cloud .cm__body { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; align-items: center; }
+#cc-main .cm--cloud .cm__texts { padding: 1.625rem 0; }
+#cc-main .cm--cloud .cm__title, #cc-main .cm--cloud .cm__desc { padding-left: 1.75rem; padding-right: 1.25rem; }
+#cc-main .cm--cloud .cm__btns { max-width: none; border-left: 0; padding: 1.5rem 1.75rem 1.125rem .5rem; display: flex; flex-direction: column; }
+#cc-main .cm--cloud .cm__btn-group { display: flex; flex-direction: column; gap: .5rem; }
+#cc-main .cm--cloud .cm__btn-group + .cm__btn-group { margin: .25rem 0 0; }
+#cc-main .cm--cloud .cm__btn + .cm__btn { margin: 0; }
+#cc-main .cm--cloud .cm__btn { min-width: 0; width: 100%; }
+/* Corner and centre */
+#cc-main .cm--box .cm__texts { padding-top: 1.5rem; }
+#cc-main .cm--box .cm__title, #cc-main .cm--box .cm__desc { padding-left: 1.5rem; padding-right: 1.5rem; }
+#cc-main .cm--box .cm__btns { padding: 1.25rem 1.5rem 1rem; }
+#cc-main .cm--box:not(.cm--wide) .cm__btn-group:first-child { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .5rem; }
+#cc-main .cm--box:not(.cm--wide) .cm__btn-group:first-child .cm__btn { margin: 0; }
+#cc-main .cm--wide { max-width: 36rem; }
+#cc-main .cm--wide .cm__btn[data-role="show"] { padding-left: .25rem; padding-right: .25rem; }
+
+@media screen and (max-width: 640px) {
+	#cc-main { --cc-modal-margin: .75rem; }
+	#cc-main .cm { left: .75rem; right: .75rem; margin: 0 auto; max-width: none; width: auto; }
+	#cc-main .cm--cloud .cm__body { display: flex; align-items: stretch; }
+	#cc-main .cm .cm__texts { padding: 1.25rem 0 0; }
+	#cc-main .cm .cm__title, #cc-main .cm .cm__desc { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+	#cc-main .cm .cm__btns { padding: 1rem 1.25rem .625rem !important; border-top: 0 !important; }
+	#cc-main .cm .cm__btn { min-width: 0; padding-left: .5rem; padding-right: .5rem; }
+	#cc-main .cm .cm__btn-group:first-child { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; }
+	#cc-main .cm .cm__btn-group:first-child .cm__btn { margin: 0 !important; }
+	#cc-main .mktgc-logo { margin-left: 1.25rem; }
+}
+
+.mktgc-badge { all: unset; box-sizing: border-box; position: fixed; left: 1rem; bottom: 1rem; z-index: 9990; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: #fff; color: #3b4250; box-shadow: 0 1px 2px rgba(15, 20, 30, .12), 0 6px 18px -4px rgba(15, 20, 30, .28); }
+.mktgc-badge:hover { color: #000; }
+.mktgc-badge:focus-visible { outline: 3px solid var(--mc-accent-text); outline-offset: 2px; }
+html.show--consent .mktgc-badge { display: none; }
+.mktgc-toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 99999; width: max-content; max-width: calc(100vw - 2rem); box-sizing: border-box; padding: .75rem 1.125rem; border-radius: 10px; background: #16191f; color: #fff; font-size: .875rem; line-height: 1.45; box-shadow: 0 12px 30px -6px rgba(15, 20, 30, .45); }
+.mktgc-toast button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.mktgc-toast button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.mktgc-embed { position: absolute; inset: 0; z-index: 5; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .875rem; padding: 1.25rem; box-sizing: border-box; background: #eef0f3; color: #16191f; text-align: center; }
+.mktgc-embed p { margin: 0; font-size: .9375rem; line-height: 1.5; max-width: 34ch; color: #16191f; }
+.mktgc-embed button { all: unset; box-sizing: border-box; cursor: pointer; padding: .7rem 1.25rem; border-radius: min(var(--mc-radius), 10px); background: var(--mc-accent); color: var(--mc-on-accent); font-weight: 600; font-size: .9375rem; }
+.mktgc-embed button:hover { background: var(--mc-accent-hover); }
+.mktgc-embed button:focus-visible { outline: 3px solid var(--mc-accent-text); outline-offset: 2px; }
+.mktgc-table-wrap { overflow-x: auto; margin: 1em 0 1.75em; }
+.mktgc-table { width: 100%; border-collapse: collapse; font-size: .9375em; }
+.mktgc-table th, .mktgc-table td { text-align: left; vertical-align: top; padding: .625em .75em .625em 0; border-bottom: 1px solid rgba(120, 130, 145, .3); }
+.mktgc-table code { font-size: .9em; white-space: nowrap; }

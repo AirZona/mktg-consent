@@ -1,0 +1,6 @@
+private/
+node_modules/
+.DS_Store
+tests/shots/
+tests/fixtures/cih-performance.php
+tests/package-lock.json

@@ -1,0 +1,40 @@
+// Admin screens, preview mode, and the public endpoints under bad input.
+import puppeteer from 'puppeteer-core';
+import { execFileSync } from 'node:child_process';
+const B = 'http://localhost:8099', dir = new URL('.', import.meta.url).pathname;
+const wp = c => execFileSync('docker-compose', ['-f', dir + 'docker-compose.yml', 'run', '--rm', '-T', 'cli', 'wp', 'eval', c], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+let fails = 0; const ok = (n, c, i = '') => { if (!c) fails++; console.log((c ? '  ok   ' : '  FAIL ') + n + (c ? '' : '  → ' + i)); };
+wp('delete_option("mktgc_settings"); global $wpdb; $wpdb->query("TRUNCATE ".MKTGC_Log::t("consents")); $wpdb->query("TRUNCATE ".MKTGC_Log::t("counts"));');
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--disable-blink-features=AutomationControlled'] });
+const p = await b.newPage(); await p.setViewport({ width: 1280, height: 1000 }); p.on('dialog', d => d.accept());
+const nav = f => Promise.all([p.waitForNavigation({ waitUntil: 'load' }), f()]);
+await p.goto(B + '/wp-login.php'); await p.type('#user_login', 'admin'); await p.type('#user_pass', 'admin'); await nav(() => p.click('#wp-submit'));
+const tab = t => p.goto(`${B}/wp-admin/options-general.php?page=mktgc&tab=${t}`);
+const clean = async n => { const t = await p.evaluate(() => document.querySelector('.mc')?.innerText || ''); ok(n + ' renders without PHP errors', t && !/(Warning|Notice|Deprecated|Fatal error):/.test(await p.content()), t.slice(0, 200)); };
+await tab('setup'); await clean('Setup (new site)');
+await p.select('#mc-industry', 'healthcare'); ok('preset fills rules', await p.$eval('#mc-no_ads', e => e.checked) && await p.$eval('#mc-model', e => e.value) === 'strict');
+await p.type('#mc-biz_name', '"><img src=x onerror=window.__xss=1>Care & Co'); await p.type('#mc-biz_email', 'privacy@example.com'); await nav(() => p.click('#submit'));
+let s = JSON.parse(wp('echo json_encode(mktgc_all());')); ok('preset saved, including the banner button style', s.industry === 'healthcare' && s.no_ads === 1 && s.emphasis === 'equal' && s.google_mode === 'basic', JSON.stringify(s));
+await nav(() => p.evaluate(() => document.querySelector('input[value=scan]').form.requestSubmit())); await clean('Trackers (scanned)'); ok('unknown script listed', (await p.evaluate(() => document.body.innerText)).includes('unknown-widget.example.net'));
+await p.type('#mc-custom_rules', 'unknown-widget.example.net | analytics | Widget Co | Counts visits'); await nav(() => p.click('#submit')); ok('custom rule clears it', (await p.evaluate(() => document.body.innerText)).includes('Every outside script is accounted for'));
+await tab('setup'); await nav(() => p.evaluate(() => document.querySelector('input[value=preview]').form.requestSubmit()));
+const hits = []; p.on('request', r => { if (!r.url().startsWith(B)) hits.push(r.url()); });
+await p.goto(B + '/?consent_preview=1', { waitUntil: 'networkidle0' }); ok('admin preview shows the banner', await p.evaluate(() => document.documentElement.classList.contains('show--consent')));
+ok('custom rule blocks its script', !hits.some(h => h.includes('unknown-widget'))); ok('business name is escaped everywhere', !(await p.evaluate(() => window.__xss)));
+await p.click('#cc-main [data-role="show"]'); await new Promise(r => setTimeout(r, 500)); await p.click('#cc-main .pm__section--toggle:nth-of-type(2) .pm__section-title'); ok('still escaped in preferences', !(await p.evaluate(() => window.__xss)));
+for (const t of ['banner', 'policies', 'records']) { await tab(t); await clean(t); }
+for (const t of ['setup', 'trackers', 'policies', 'records']) { await tab(t); await p.screenshot({ path: dir + `shots/admin-${t}.png`, fullPage: true }); }
+console.log('Public endpoints');
+wp('$s=mktgc_all();$s["status"]="live";mktgc_save($s);');
+const post = (path, body, h = {}) => fetch(`${B}/wp-json/mktgc/v1/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(body) }).then(r => r.status);
+const id = '0f8fad5b-d9cb-469f-a165-70867728950e', good = { id, action: 'accept', cats: ['necessary', 'analytics', 'evil'], rev: 1, v: 'abc123' };
+ok('good record stored', await post('consent', good, { 'User-Agent': '=cmd|x' }) === 204); ok('bad action refused', await post('consent', { ...good, action: "x' OR 1=1" }) === 400); ok('bad id refused', await post('consent', { ...good, id: ['a'] }) === 400);
+ok('other site refused', await post('consent', good, { Origin: 'https://evil.example' }) === 400); ok('unknown metric refused', await post('count', { m: 'zzz', p: '/' }) === 400);
+await post('count', { m: 'view', p: "/a'b<script>?email=x@y.com" }); const rows = JSON.parse(wp('global $wpdb; echo json_encode([$wpdb->get_results("SELECT * FROM ".MKTGC_Log::t("consents")),$wpdb->get_results("SELECT * FROM ".MKTGC_Log::t("counts")." WHERE path LIKE \'%ab%\'")]);'));
+ok('only known categories kept; no raw IP', rows[0].some(r => r.consent_id === id && r.categories === 'necessary analytics' && !/\d+\.\d+\.\d+\.\d+/.test(r.ip_hash)), JSON.stringify(rows[0])); ok('path cleaned, query dropped', rows[1][0]?.path === '/abscript', JSON.stringify(rows[1]));
+let last; for (let i = 0; i < 45; i++) last = await post('consent', good); ok('flood is limited', last === 429, String(last));
+await tab('records'); const csv = await p.evaluate(async () => (await fetch([...document.querySelectorAll('a')].find(a => a.textContent.includes('CSV')).href)).text()); ok('CSV export works, formulas neutralised', csv.includes(id) && csv.includes("'=cmd"), csv.slice(0, 300));
+ok('export needs admin', (await fetch(B + '/wp-admin/admin-post.php?action=mktgc_export')).status !== 200 || !(await (await fetch(B + '/wp-admin/admin-post.php?action=mktgc_export')).text()).includes(id));
+console.log('Update timing'); const au = wp(`$i=(object)array("plugin"=>"mktg-consent/mktg-consent.php","new_version"=>"9.9"); $r=array(MKTGC_Updates::auto(null,$i)); update_option("mktgc_seen_versions",array("9.9"=>time()-3600)); $r[]=MKTGC_Updates::auto(null,$i); update_option("mktgc_seen_versions",array("9.9"=>time()-3*86400)); $r[]=MKTGC_Updates::auto(null,$i); $r[]=MKTGC_Updates::auto("keep",(object)array("plugin"=>"other/x.php")); echo json_encode($r); delete_option("mktgc_seen_versions");`);
+ok('waits 48 hours, then installs; other plugins untouched', au === '[false,false,true,"keep"]', au);
+await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

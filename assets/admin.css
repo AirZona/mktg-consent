@@ -1,0 +1,28 @@
+.mc { max-width: 920px; }
+.mc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.mc-head h1 { padding: 9px 0; }
+.mc-status { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #e4e5e8; color: #3c434a; }
+.mc-status.mc-live { background: #d5f2dd; color: #0a5c26; }
+.mc-status.mc-preview { background: #fdf0cd; color: #6b4a00; }
+.mc-card { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 20px 24px; margin: 20px 0; }
+.mc-card h2 { margin: 0 0 14px; font-size: 16px; }
+.mc-lead { color: #50575e; margin: -6px 0 16px; max-width: 70ch; }
+.mc-row { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 20px; padding: 10px 0; align-items: start; }
+.mc-row > label { font-weight: 600; padding-top: 6px; }
+.mc-row input:not([type=checkbox]):not([type=color]):not([type=number]), .mc-row textarea, .mc-row select { width: 100%; max-width: 480px; }
+.mc-row input[type=color] { width: 64px; height: 36px; padding: 3px; }
+.mc-check { display: block; padding-top: 6px; }
+.mc-help { margin: 5px 0 0; color: #646970; font-size: 12.5px; max-width: 480px; }
+.mc-preset { margin: 0 0 8px 230px; padding: 10px 14px; background: #f0f6fc; border-radius: 6px; max-width: 450px; }
+.mc-steps { margin: 0 0 18px; padding: 0; list-style: none; }
+.mc-steps li { position: relative; padding: 5px 0 5px 30px; margin: 0; }
+.mc-steps li::before { content: ""; position: absolute; left: 0; top: 6px; width: 16px; height: 16px; border: 1.5px solid #8c8f94; border-radius: 50%; }
+.mc-steps li.is-done { color: #646970; }
+.mc-steps li.is-done::before { content: "✓"; background: #1a7f37; border-color: #1a7f37; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.mc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.mc-inline { display: inline; }
+.mc-gaps { padding: 10px 14px; background: #fdf6e3; border-radius: 6px; margin-bottom: 6px; }
+.mc-stats { display: flex; flex-wrap: wrap; gap: 12px 44px; margin: 0 0 12px; }
+.mc-stats dt { color: #50575e; } .mc-stats dd { margin: 2px 0 0; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; } .mc-stats .mc-n { font-size: 12px; font-weight: 400; color: #646970; }
+.mc-table { border-radius: 4px; } .mc-table code { font-size: 12px; overflow-wrap: anywhere; } .mc-unk span { color: #646970; }
+@media (max-width: 782px) { .mc-row { grid-template-columns: 1fr; } .mc-preset { margin-left: 0; } }
