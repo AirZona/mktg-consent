@@ -22,8 +22,9 @@
 	} else if (S.strict) {
 		S.cats = pick([]);
 	} else {
-		// Standard mode: on until declined. An older "no" still counts while we ask again.
-		S.cats = pick(saved && saved.categories ? saved.categories : OPT);
+		// Standard: everything on until declined. Measure: analytics on until declined, marketing waits for Allow.
+		// An older "no" still counts while we ask again.
+		S.cats = pick(saved && saved.categories ? saved.categories : (C.model === 'measure' ? ['functional', 'analytics'] : OPT));
 		if (S.gpc) { C.gpc.forEach(function (c) { S.cats[c] = false; }); }
 	}
 

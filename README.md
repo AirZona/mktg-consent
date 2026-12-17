@@ -11,7 +11,14 @@ Self-hosted cookie consent for WordPress: banner, tracker blocking, consent reco
 
 ## Modes
 - **Strict:** nothing optional loads until the visitor allows it. Default for healthcare, financial and legal.
-- **Standard:** tracking is on until the visitor declines. California and Europe (by device time zone) still get Strict.
+- **Measure:** analytics is on until the visitor declines; marketing (ad pixels, call tracking) waits for Allow. Default for local businesses. California and Europe (by device time zone) still get Strict.
+- **Standard:** all tracking is on until the visitor declines. Same California and Europe rule.
+
+## Traffic totals and monthly summary
+
+The site counts every visitor itself, with no cookies, nothing stored in the browser and no identifier: visits by source (campaign tags, ad click markers, referring site), page views, call taps and forms. Visitors who decline are included. Settings > Consent > Records shows the last 30 days and a daily CSV. Put addresses in "Monthly summary to" and a summary email goes out on the 1st for the month before.
+
+These totals are never sent to Google Analytics or anyone else. Sending decliners' visits to another company would break the promise the banner and policies make.
 
 ## Release an update
 1. Change `Version:` and `MKTGC_VERSION` in `mktg-consent.php`.

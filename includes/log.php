@@ -4,7 +4,7 @@ defined( 'ABSPATH' ) || exit;
 
 class MKTGC_Log {
 
-	const DB = '1';
+	const DB = '2';
 
 	public static function t( $n ) {
 		global $wpdb;
@@ -14,6 +14,7 @@ class MKTGC_Log {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'mktgc_daily', array( __CLASS__, 'prune' ) );
+		add_action( 'mktgc_daily', array( __CLASS__, 'maybe_report' ) );
 		add_action( 'admin_post_mktgc_export', array( __CLASS__, 'export' ) );
 		add_action( 'admin_init', function () {
 			if ( get_option( 'mktgc_db' ) !== self::DB ) {
@@ -52,6 +53,16 @@ class MKTGC_Log {
 			n int(10) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (day, metric, path)
 		) $c;" );
+		dbDelta( 'CREATE TABLE ' . self::t( 'traffic' ) . " (
+			day date NOT NULL,
+			metric varchar(8) NOT NULL,
+			source varchar(60) NOT NULL DEFAULT '',
+			medium varchar(30) NOT NULL DEFAULT '',
+			campaign varchar(60) NOT NULL DEFAULT '',
+			ga tinyint(1) NOT NULL DEFAULT 0,
+			n int(10) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (day, metric, source, medium, campaign, ga)
+		) $c;" );
 		update_option( 'mktgc_db', self::DB );
 	}
 
@@ -86,7 +97,7 @@ class MKTGC_Log {
 		$cats = array_values( array_intersect( array( 'necessary', 'functional', 'analytics', 'marketing' ), isset( $p['cats'] ) ? (array) $p['cats'] : array() ) );
 		$ok   = $wpdb->insert( self::t( 'consents' ), array(
 			'created' => gmdate( 'Y-m-d H:i:s' ), 'consent_id' => $id, 'action' => $p['action'], 'changed' => empty( $p['changed'] ) ? 0 : 1, 'categories' => implode( ' ', $cats ),
-			'model' => isset( $p['model'] ) && 'standard' === $p['model'] ? 'standard' : 'strict', 'gpc' => empty( $p['gpc'] ) ? 0 : 1, 'revision' => isset( $p['rev'] ) ? absint( $p['rev'] ) : 0,
+			'model' => isset( $p['model'] ) && in_array( $p['model'], array( 'standard', 'measure' ), true ) ? $p['model'] : 'strict', 'gpc' => empty( $p['gpc'] ) ? 0 : 1, 'revision' => isset( $p['rev'] ) ? absint( $p['rev'] ) : 0,
 			'banner' => isset( $p['v'] ) && is_string( $p['v'] ) ? substr( preg_replace( '/[^a-f0-9]/', '', $p['v'] ), 0, 16 ) : '', 'lang' => isset( $p['lang'] ) && is_string( $p['lang'] ) ? substr( sanitize_key( $p['lang'] ), 0, 8 ) : '',
 			'ip_hash' => $ip, 'ua' => substr( sanitize_text_field( (string) $req->get_header( 'user-agent' ) ), 0, 190 ),
 		) );
@@ -100,18 +111,199 @@ class MKTGC_Log {
 		if ( ! self::same_site( $req ) || ! in_array( $m, array( 'view', 'call', 'form' ), true ) || ! mktgc_get( 'anon_counts' ) ) {
 			return new WP_REST_Response( null, 400 );
 		}
-		$path = isset( $p['p'] ) && is_string( $p['p'] ) ? substr( preg_replace( '/[^A-Za-z0-9\/_.~%\-]/', '', strtok( $p['p'], '?#' ) ), 0, 150 ) : '/';
-		$path = '' === $path ? '/' : $path;
-		$day  = gmdate( 'Y-m-d' );
-		$t    = self::t( 'counts' );
-		// phpcs:disable
-		if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $t WHERE day=%s AND metric=%s AND path=%s", $day, $m, $path ) )
-			&& (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day=%s", $day ) ) >= 500 ) {
-			$path = '(other)'; // Keeps junk requests from filling the table.
+		if ( preg_match( self::BOTS, (string) $req->get_header( 'user-agent' ) ) ) {
+			return new WP_REST_Response( null, 204 );
 		}
-		$wpdb->query( $wpdb->prepare( "INSERT INTO $t (day, metric, path, n) VALUES (%s, %s, %s, 1) ON DUPLICATE KEY UPDATE n = n + 1", $day, $m, $path ) );
+		$ga   = empty( $p['a'] ) ? 0 : 1;
+		$day  = gmdate( 'Y-m-d' );
+		// phpcs:disable
+		if ( ! $ga ) { // Pages seen by visitors Analytics can't see.
+			$path = isset( $p['p'] ) && is_string( $p['p'] ) ? substr( preg_replace( '/[^A-Za-z0-9\/_.~%\-]/', '', strtok( $p['p'], '?#' ) ), 0, 150 ) : '/';
+			$path = '' === $path ? '/' : $path;
+			$t    = self::t( 'counts' );
+			if ( ! $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $t WHERE day=%s AND metric=%s AND path=%s", $day, $m, $path ) )
+				&& (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day=%s", $day ) ) >= 500 ) {
+				$path = '(other)'; // Keeps junk requests from filling the table.
+			}
+			$wpdb->query( $wpdb->prepare( "INSERT INTO $t (day, metric, path, n) VALUES (%s, %s, %s, 1) ON DUPLICATE KEY UPDATE n = n + 1", $day, $m, $path ) );
+		}
+		$rows = array( array( $m, '', '', '' ) );
+		if ( 'view' === $m && isset( $p['src'] ) && is_array( $p['src'] ) ) {
+			$rows[] = array_merge( array( 'visit' ), self::classify( $p['src'] ) );
+		}
+		$t = self::t( 'traffic' );
+		foreach ( $rows as $r ) {
+			if ( 'visit' === $r[0] && ! $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $t WHERE day=%s AND metric='visit' AND source=%s AND medium=%s AND campaign=%s", $day, $r[1], $r[2], $r[3] ) )
+				&& (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day=%s", $day ) ) >= 1000 ) {
+				$r = array( 'visit', '(other)', $r[2], '' );
+			}
+			$wpdb->query( $wpdb->prepare( "INSERT INTO $t (day, metric, source, medium, campaign, ga, n) VALUES (%s, %s, %s, %s, %s, %d, 1) ON DUPLICATE KEY UPDATE n = n + 1", $day, $r[0], $r[1], $r[2], $r[3], $ga ) );
+		}
 		// phpcs:enable
 		return new WP_REST_Response( null, 204 );
+	}
+
+	const BOTS = '/bot|crawl|spider|slurp|preview|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|curl|wget|python|scrapy|facebookexternalhit/i';
+
+	/** Where a visit came from: campaign tags first, then ad click markers, then the referring site. Returns source, medium, campaign. */
+	public static function classify( $src ) {
+		$clean = function ( $v, $len ) { return is_string( $v ) ? substr( trim( preg_replace( '/[^a-z0-9 ._+\-]/', '', strtolower( $v ) ) ), 0, $len ) : ''; };
+		$s = $clean( isset( $src['s'] ) ? $src['s'] : '', 60 );
+		$m = $clean( isset( $src['md'] ) ? $src['md'] : '', 30 );
+		$c = $clean( isset( $src['c'] ) ? $src['c'] : '', 60 );
+		$k = isset( $src['k'] ) && is_string( $src['k'] ) ? $src['k'] : '';
+		if ( '' !== $s ) {
+			return array( $s, '' !== $m ? $m : '(none)', $c );
+		}
+		if ( 'g' === $k || 'b' === $k ) {
+			return array( 'g' === $k ? 'google' : 'bing', 'cpc', $c );
+		}
+		$h = preg_replace( '/^(www|m|l|lm|mobile)\./', '', $clean( isset( $src['r'] ) ? $src['r'] : '', 100 ) );
+		if ( '' === $h ) {
+			return 'f' === $k ? array( 'facebook', 'social', '' ) : array( '(direct)', '(none)', '' );
+		}
+		$known = array(
+			'ai'      => array( 'chatgpt.com' => 'chatgpt', 'chat.openai.com' => 'chatgpt', 'perplexity.ai' => 'perplexity', 'gemini.google.com' => 'gemini', 'copilot.microsoft.com' => 'copilot', 'claude.ai' => 'claude' ),
+			'email'   => array( 'mail.google.com' => 'gmail', 'outlook.live.com' => 'outlook', 'outlook.office.com' => 'outlook', 'mail.yahoo.com' => 'yahoo mail' ),
+			'organic' => array( 'google.' => 'google', 'bing.com' => 'bing', 'search.yahoo.' => 'yahoo', 'yahoo.com' => 'yahoo', 'duckduckgo.com' => 'duckduckgo', 'ecosia.org' => 'ecosia', 'search.brave.com' => 'brave', 'yandex.' => 'yandex', 'baidu.com' => 'baidu' ),
+			'social'  => array( 'facebook.com' => 'facebook', 'fb.com' => 'facebook', 'instagram.com' => 'instagram', 't.co' => 'x', 'x.com' => 'x', 'twitter.com' => 'x', 'linkedin.com' => 'linkedin', 'lnkd.in' => 'linkedin', 'pinterest.' => 'pinterest', 'youtube.com' => 'youtube', 'tiktok.com' => 'tiktok', 'nextdoor.com' => 'nextdoor', 'reddit.com' => 'reddit', 'threads.net' => 'threads', 'yelp.com' => 'yelp' ),
+		);
+		foreach ( $known as $medium => $list ) {
+			foreach ( $list as $needle => $name ) {
+				if ( 0 === strpos( $h, $needle ) || false !== strpos( $h, '.' . $needle ) ) {
+					return array( $name, $medium, '' );
+				}
+			}
+		}
+		return array( $h, 'referral', '' );
+	}
+
+	/** Channel names a client understands. */
+	public static function channel( $source, $medium ) {
+		$social = '/facebook|instagram|^x$|linkedin|pinterest|youtube|tiktok|nextdoor|reddit|threads|^fb$|^ig$|meta/';
+		if ( preg_match( '/^(cpc|ppc|paid.?search|paid|sem|ads?)$/', $medium ) ) {
+			return preg_match( $social, $source ) ? 'Paid social' : 'Paid search';
+		}
+		if ( preg_match( '/^(paid.?social|social.?paid|paidsocial)$/', $medium ) ) {
+			return 'Paid social';
+		}
+		if ( preg_match( '/^(display|cpm|banner|video)$/', $medium ) ) {
+			return 'Display ads';
+		}
+		$map = array( 'organic' => 'Organic search', 'social' => 'Social', 'social-network' => 'Social', 'social-media' => 'Social', 'sm' => 'Social', 'email' => 'Email', 'e-mail' => 'Email', 'newsletter' => 'Email',
+			'referral' => 'Referral', 'ai' => 'AI assistants', 'sms' => 'Text message', 'text' => 'Text message', 'print' => 'Print and offline', 'qr' => 'Print and offline', 'offline' => 'Print and offline', 'local' => 'Google Business Profile', 'gbp' => 'Google Business Profile' );
+		if ( isset( $map[ $medium ] ) ) {
+			return $map[ $medium ];
+		}
+		if ( '(direct)' === $source ) {
+			return 'Direct';
+		}
+		return 'Other';
+	}
+
+	/** Every visitor's totals for a period, from the cookie-free counts. Dates are inclusive, Y-m-d. */
+	public static function traffic( $from, $to ) {
+		global $wpdb;
+		$t = self::t( 'traffic' );
+		// phpcs:disable
+		$tot  = $wpdb->get_results( $wpdb->prepare( "SELECT metric, ga, SUM(n) n FROM $t WHERE day BETWEEN %s AND %s GROUP BY metric, ga", $from, $to ) );
+		$src  = $wpdb->get_results( $wpdb->prepare( "SELECT source, medium, campaign, SUM(n) n FROM $t WHERE day BETWEEN %s AND %s AND metric = 'visit' GROUP BY source, medium, campaign", $from, $to ) );
+		// phpcs:enable
+		$out = array( 'from' => $from, 'to' => $to, 'visit' => 0, 'view' => 0, 'call' => 0, 'form' => 0, 'unseen_views' => 0, 'channels' => array(), 'sources' => array(), 'campaigns' => array() );
+		foreach ( $tot as $r ) {
+			$out[ $r->metric ] += (int) $r->n;
+			if ( 'view' === $r->metric && ! $r->ga ) {
+				$out['unseen_views'] += (int) $r->n;
+			}
+		}
+		foreach ( $src as $r ) {
+			$ch = self::channel( $r->source, $r->medium );
+			$sm = $r->source . ' / ' . $r->medium;
+			$out['channels'][ $ch ] = ( isset( $out['channels'][ $ch ] ) ? $out['channels'][ $ch ] : 0 ) + (int) $r->n;
+			$out['sources'][ $sm ]  = ( isset( $out['sources'][ $sm ] ) ? $out['sources'][ $sm ] : 0 ) + (int) $r->n;
+			if ( '' !== $r->campaign ) {
+				$out['campaigns'][ $r->campaign ] = ( isset( $out['campaigns'][ $r->campaign ] ) ? $out['campaigns'][ $r->campaign ] : 0 ) + (int) $r->n;
+			}
+		}
+		foreach ( array( 'channels', 'sources', 'campaigns' ) as $k ) {
+			arsort( $out[ $k ] );
+		}
+		$out['sources']   = array_slice( $out['sources'], 0, 15, true );
+		$out['campaigns'] = array_slice( $out['campaigns'], 0, 10, true );
+		return $out;
+	}
+
+	/** The summary as plain HTML tables: used on the Records tab and in the monthly email. */
+	public static function traffic_html( $tr, $email = false ) {
+		$n   = 'number_format_i18n';
+		$pct = function ( $a, $b ) { return $b ? round( 100 * $a / $b ) . '%' : '–'; };
+		$td  = $email ? ' style="padding:6px 12px;border-bottom:1px solid #e3e3e3;text-align:left"' : '';
+		$tbl = function ( $head, $rows ) use ( $td ) {
+			$h = '<table class="widefat striped mc-table"' . ( $td ? ' style="border-collapse:collapse;margin:8px 0 20px"' : '' ) . '><thead><tr>';
+			foreach ( $head as $c ) {
+				$h .= "<th$td>" . esc_html( $c ) . '</th>';
+			}
+			$h .= '</tr></thead><tbody>';
+			foreach ( $rows as $r ) {
+				$h .= '<tr>';
+				foreach ( $r as $c ) {
+					$h .= "<td$td>" . esc_html( $c ) . '</td>';
+				}
+				$h .= '</tr>';
+			}
+			return $h . '</tbody></table>';
+		};
+		$h  = $tbl( array( 'Visits', 'Page views', 'Call taps', 'Forms sent' ), array( array( $n( $tr['visit'] ), $n( $tr['view'] ), $n( $tr['call'] ), $n( $tr['form'] ) ) ) );
+		$h .= '<p>' . esc_html( sprintf( '%s of page views came from visitors that Google Analytics could not see (they declined, or had not chosen yet on a site that asks first).', $pct( $tr['unseen_views'], $tr['view'] ) ) ) . '</p>';
+		if ( $tr['channels'] ) {
+			$rows = array();
+			foreach ( $tr['channels'] as $k => $v ) {
+				$rows[] = array( $k, $n( $v ), $pct( $v, $tr['visit'] ) );
+			}
+			$h .= ( $email ? '<h3>Where visits came from</h3>' : '<h3>Where visits came from</h3>' ) . $tbl( array( 'Channel', 'Visits', 'Share' ), $rows );
+			$rows = array();
+			foreach ( $tr['sources'] as $k => $v ) {
+				$rows[] = array( $k, $n( $v ) );
+			}
+			$h .= '<h3>Top sources</h3>' . $tbl( array( 'Source / medium', 'Visits' ), $rows );
+		}
+		if ( $tr['campaigns'] ) {
+			$rows = array();
+			foreach ( $tr['campaigns'] as $k => $v ) {
+				$rows[] = array( $k, $n( $v ) );
+			}
+			$h .= '<h3>Campaigns</h3>' . $tbl( array( 'Campaign (utm_campaign)', 'Visits' ), $rows );
+		}
+		return $h;
+	}
+
+	/** Monthly summary email, sent on the 1st for the month before. */
+	public static function send_report( $from = null, $to = null ) {
+		$list = mktgc_get( 'report_email' );
+		if ( ! $list ) {
+			return false;
+		}
+		if ( ! $from ) {
+			$first = new DateTime( 'first day of last month', wp_timezone() );
+			$from  = $first->format( 'Y-m-d' );
+			$to    = $first->format( 'Y-m-t' );
+		}
+		$tr   = self::traffic( $from, $to );
+		$host = preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$name = mktgc_get( 'biz_name' ) ? mktgc_get( 'biz_name' ) : $host;
+		$body = '<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;color:#1d2327;max-width:640px">'
+			. '<h2 style="margin:0 0 4px">' . esc_html( $name ) . ' website summary</h2><p style="margin:0 0 16px;color:#646970">' . esc_html( wp_date( 'F j', strtotime( $from ) ) . ' to ' . wp_date( 'F j, Y', strtotime( $to ) ) . ' · ' . $host ) . '</p>'
+			. self::traffic_html( $tr, true )
+			. '<p style="color:#646970;font-size:13px">Counted by the site itself for every visitor, without cookies or personal data, so it includes people who declined tracking. A visit is counted when someone arrives from another site, an ad, a search or directly. Google Analytics and call tracking hold more detail for visitors who allowed them.</p></div>';
+		return wp_mail( array_map( 'trim', explode( ',', $list ) ), $name . ' website summary: ' . wp_date( 'F Y', strtotime( $from ) ), $body, array( 'Content-Type: text/html; charset=UTF-8' ) );
+	}
+
+	public static function maybe_report() {
+		$month = wp_date( 'Y-m' );
+		if ( '1' === wp_date( 'j' ) && get_option( 'mktgc_report_month' ) !== $month && mktgc_get( 'report_email' ) && 'live' === mktgc_get( 'status' ) ) {
+			update_option( 'mktgc_report_month', $month, false );
+			self::send_report();
+		}
 	}
 
 	/** Short id for exactly what the visitor was shown; the wording itself is kept so it can be produced later. */
@@ -154,6 +346,17 @@ class MKTGC_Log {
 		nocache_headers();
 		$what = isset( $_GET['what'] ) ? sanitize_key( $_GET['what'] ) : 'consents';
 		$host = sanitize_file_name( wp_parse_url( home_url(), PHP_URL_HOST ) );
+		if ( 'traffic' === $what ) {
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			header( "Content-Disposition: attachment; filename=$host-traffic-" . gmdate( 'Y-m-d' ) . '.csv' );
+			$f = fopen( 'php://output', 'w' );
+			fputcsv( $f, array( 'day', 'metric', 'channel', 'source', 'medium', 'campaign', 'analytics_on', 'count' ), ',', '"', '\\' );
+			foreach ( $wpdb->get_results( 'SELECT * FROM ' . self::t( 'traffic' ) . ' ORDER BY day, metric, n DESC' ) as $r ) { // phpcs:ignore
+				$line = array( $r->day, $r->metric, 'visit' === $r->metric ? self::channel( $r->source, $r->medium ) : '', $r->source, $r->medium, $r->campaign, $r->ga, $r->n );
+				fputcsv( $f, array_map( function ( $v ) { return preg_match( '/^[=+\-@\t\r]/', (string) $v ) ? "'" . $v : $v; }, $line ), ',', '"', '\\' );
+			}
+			exit;
+		}
 		if ( 'settings' === $what ) {
 			header( 'Content-Type: application/json' );
 			header( "Content-Disposition: attachment; filename=$host-consent-settings.json" );

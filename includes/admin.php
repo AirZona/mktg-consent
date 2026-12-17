@@ -56,6 +56,9 @@ class MKTGC_Admin {
 			$s['status'] = $do;
 			mktgc_save( $s );
 			$to = self::url( 'setup', array( 'done' => 'status' ) );
+		} elseif ( 'report' === $do ) {
+			$sent = MKTGC_Log::send_report( gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS ), gmdate( 'Y-m-d' ) );
+			$to   = self::url( 'records', array( 'done' => $sent ? 'report' : 'nomail' ) );
 		} elseif ( 'reask' === $do ) {
 			$s['revision']++;
 			mktgc_save( $s );
@@ -104,7 +107,7 @@ class MKTGC_Admin {
 		$tab  = isset( $_GET['tab'], self::$tabs[ $_GET['tab'] ] ) ? sanitize_key( $_GET['tab'] ) : 'setup'; // phpcs:ignore
 		$s    = mktgc_all();
 		$done = isset( $_GET['done'] ) ? sanitize_key( $_GET['done'] ) : ''; // phpcs:ignore
-		$msg  = array( 'saved' => 'Saved.', 'scan' => 'Scan finished.', 'status' => 'Updated.', 'reask' => 'Every visitor will be asked again.', 'fail' => 'The page could not be created.' );
+		$msg  = array( 'saved' => 'Saved.', 'scan' => 'Scan finished.', 'status' => 'Updated.', 'reask' => 'Every visitor will be asked again.', 'fail' => 'The page could not be created.', 'report' => 'Summary sent.', 'nomail' => 'The email could not be sent. Check the site’s mail setup.' );
 		echo '<div class="wrap mc"><header class="mc-head"><h1>Consent</h1><span class="mc-status mc-' . esc_attr( $s['status'] ) . '">' . esc_html( array( 'off' => 'Off', 'preview' => 'Preview: only admins see it', 'live' => 'Live' )[ $s['status'] ] ) . '</span></header>';
 		echo '<nav class="nav-tab-wrapper">';
 		foreach ( self::$tabs as $k => $l ) {
@@ -112,7 +115,7 @@ class MKTGC_Admin {
 		}
 		echo '</nav>';
 		if ( isset( $msg[ $done ] ) ) {
-			echo '<div class="notice notice-' . ( 'fail' === $done ? 'error' : 'success' ) . ' inline"><p>' . esc_html( $msg[ $done ] ) . '</p></div>';
+			echo '<div class="notice notice-' . ( in_array( $done, array( 'fail', 'nomail' ), true ) ? 'error' : 'success' ) . ' inline"><p>' . esc_html( $msg[ $done ] ) . '</p></div>';
 		}
 		if ( 'draft' === $done && ! empty( $_GET['id'] ) ) { // phpcs:ignore
 			$id = absint( $_GET['id'] ); // phpcs:ignore
@@ -157,14 +160,14 @@ class MKTGC_Admin {
 		self::text( 'biz_state', 'State' );
 		self::text( 'biz_county', 'County', 'Used in the terms for where disputes are handled.', 'text', 'Pima County' );
 		echo '</section><section class="mc-card"><h2>Tracking rules</h2><p class="mc-lead">Choosing an industry fills these in. Change them only if you have a reason to.</p>';
-		self::select( 'model', 'Before a visitor chooses', array( 'strict' => 'Strict: nothing optional loads', 'standard' => 'Standard: tracking is on until they decline' ), 'Standard keeps more data but leaves some legal risk. Let the client decide.' );
+		self::select( 'model', 'Before a visitor chooses', array( 'strict' => 'Strict: nothing optional loads', 'measure' => 'Measure: analytics is on until they decline; marketing waits for Allow', 'standard' => 'Standard: all tracking is on until they decline' ), 'Measure and Standard keep more data but leave some legal risk. Let the client decide.' );
 		self::check( 'strict_zones', 'Stricter places', 'Use Strict for visitors in California and Europe', 'Judged by the device’s time zone, so travelers and Washington, Oregon and Nevada visitors may get Strict too.' );
-		self::select( 'google_mode', 'Google when declined', array( 'basic' => 'Fully blocked', 'advanced' => 'Cookie-free signals, so Google can estimate lost data' ), 'Applies to Standard sites only. Strict always blocks Google.' );
+		self::select( 'google_mode', 'Google when declined', array( 'basic' => 'Fully blocked', 'advanced' => 'Cookie-free signals, so Google can estimate lost data' ), 'Applies to Measure and Standard sites. Strict always blocks Google.' );
 		self::select( 'gpc_scope', 'Global Privacy Control', array( 'all' => 'Turns off all optional tools', 'marketing' => 'Turns off marketing tools' ) );
 		self::check( 'no_ads', 'Ad pixels', 'Never load ad pixels or Google ad features' );
 		self::check( 'no_replay', 'Session recording', 'Never load session recording (Clarity, Hotjar and similar)' );
 		self::area( 'no_replay_paths', 'Pages never recorded', 'One path per line. * matches anything. Only matters if session recording is allowed.', "/contact*\n/services/*" );
-		self::check( 'anon_counts', 'Cookie-free totals', 'Count page views, calls and forms for visitors Analytics can’t see' );
+		self::check( 'anon_counts', 'Cookie-free totals', 'Count visits by source, page views, calls and forms for every visitor', 'No cookies and no personal data. Includes visitors who declined, so monthly reports are complete.' );
 		self::check( 'delay', 'Page speed', 'Wait for the first scroll, tap or 5 seconds before loading trackers', 'Helps speed scores, but very short visits may be missed.' );
 		echo '</section>';
 		submit_button( 'Save' );
@@ -310,7 +313,11 @@ class MKTGC_Admin {
 			$n = isset( $st['actions'][ $k ] ) ? (int) $st['actions'][ $k ]->n : 0;
 			echo '<div><dt>' . esc_html( $l ) . '</dt><dd>' . esc_html( $total ? round( 100 * $n / $total ) . '%' : '–' ) . '</dd><dd class="mc-n">' . esc_html( number_format_i18n( $n ) ) . '</dd></div>';
 		}
-		echo '</dl></section><section class="mc-card"><h2>Visitors Analytics can’t see, last 30 days</h2><dl class="mc-stats">';
+		echo '</dl></section><section class="mc-card"><h2>Traffic, last 30 days</h2><p class="mc-lead">Every visitor, counted by the site itself without cookies. Includes people who declined.</p>';
+		echo MKTGC_Log::traffic_html( MKTGC_Log::traffic( gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS ), gmdate( 'Y-m-d' ) ) ); // phpcs:ignore
+		echo '<div class="mc-actions"><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=mktgc_export&what=traffic' ), 'mktgc_export' ) ) . '">Download daily traffic (CSV)</a>';
+		echo ( mktgc_get( 'report_email' ) ? self::button( 'report', 'Email this summary now' ) : '' ) . '</div>'; // phpcs:ignore
+		echo '</section><section class="mc-card"><h2>Visitors Analytics can’t see, last 30 days</h2><dl class="mc-stats">';
 		foreach ( array( 'view' => 'Page views', 'call' => 'Call taps', 'form' => 'Forms sent' ) as $k => $l ) {
 			echo '<div><dt>' . esc_html( $l ) . '</dt><dd>' . esc_html( number_format_i18n( isset( $st['counts'][ $k ] ) ? $st['counts'][ $k ]->n : 0 ) ) . '</dd></div>';
 		}
@@ -333,6 +340,7 @@ class MKTGC_Admin {
 		self::open( 'records' );
 		echo '<section class="mc-card"><h2>Keeping records and updates</h2>';
 		self::text( 'keep_months', 'Keep records for (months)', 'Older records are deleted daily.', 'number' );
+		self::text( 'report_email', 'Monthly summary to', 'Sent on the 1st for the month before. Separate addresses with commas.', 'text', 'you@agency.com, owner@client.com' );
 		self::select( 'update_ring', 'Plugin updates', array( 'stable' => 'Install 48 hours after a release', 'early' => 'Install right away (test sites)' ) );
 		echo '</section>';
 		submit_button( 'Save' );

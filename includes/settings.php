@@ -8,7 +8,7 @@ function mktgc_defaults() {
 		// Business details, used in the policies.
 		'biz_name'      => '', 'biz_address' => '', 'biz_email' => '', 'biz_phone' => '', 'biz_state' => 'Arizona', 'biz_county' => '',
 		// Tracking rules. Safe values until a preset is applied.
-		'model'         => 'strict',   // strict = nothing until Allow | standard = on until Decline
+		'model'         => 'strict',   // strict = nothing until Allow | measure = analytics on until Decline, marketing waits for Allow | standard = all on until Decline
 		'strict_zones'  => 1,          // standard sites stay strict for visitors in California and Europe
 		'google_mode'   => 'basic',    // basic = Google blocked until allowed | advanced = cookieless pings when declined
 		'no_ads'        => 0,
@@ -42,15 +42,16 @@ function mktgc_defaults() {
 		// Records.
 		'keep_months'   => 24,
 		'alert_email'   => '',
+		'report_email'  => '',         // monthly traffic summary, comma-separated
 		'update_ring'   => 'stable',   // early = at once | stable = 48 hours after release
 	);
 }
 
 /** What each industry starts with. Choosing one only fills in the fields; everything stays editable. */
 function mktgc_presets() {
-	$small = array( 'model' => 'standard', 'strict_zones' => 1, 'google_mode' => 'advanced', 'no_ads' => 0, 'no_replay' => 0, 'gpc_scope' => 'marketing', 'emphasis' => 'balanced' );
+	$small = array( 'model' => 'measure', 'strict_zones' => 1, 'google_mode' => 'advanced', 'no_ads' => 0, 'no_replay' => 0, 'gpc_scope' => 'marketing', 'emphasis' => 'balanced' );
 	return array(
-		'small_business' => array( 'label' => 'Local business (home services, lawn, pest, retail)', 'note' => 'Tracking is on until a visitor declines. Visitors in California and Europe are asked first.', 'set' => $small ),
+		'small_business' => array( 'label' => 'Local business (home services, lawn, pest, retail)', 'note' => 'Analytics is on until a visitor declines. Advertising and call tracking wait until they allow it. Visitors in California and Europe are asked first.', 'set' => $small ),
 		'healthcare'     => array( 'label' => 'Healthcare or senior care', 'note' => 'Nothing loads until a visitor allows it. Ad pixels and session recording stay off completely.', 'set' => array( 'model' => 'strict', 'strict_zones' => 1, 'google_mode' => 'basic', 'no_ads' => 1, 'no_replay' => 1, 'gpc_scope' => 'all', 'emphasis' => 'equal' ) ),
 		'financial'      => array( 'label' => 'Credit union, bank or lender', 'note' => 'Nothing loads until a visitor allows it. Ad measurement is available with permission; session recording stays off.', 'set' => array( 'model' => 'strict', 'strict_zones' => 1, 'google_mode' => 'basic', 'no_ads' => 0, 'no_replay' => 1, 'gpc_scope' => 'all', 'emphasis' => 'balanced' ) ),
 		'legal'          => array( 'label' => 'Law firm', 'note' => 'Nothing loads until a visitor allows it. Session recording stays off.', 'set' => array( 'model' => 'strict', 'strict_zones' => 1, 'google_mode' => 'basic', 'no_ads' => 0, 'no_replay' => 1, 'gpc_scope' => 'all', 'emphasis' => 'balanced' ) ),
@@ -71,7 +72,7 @@ function mktgc_sanitize( $in, $old ) {
 	$d     = mktgc_defaults();
 	$out   = $old;
 	$enums = array(
-		'status' => array( 'off', 'preview', 'live' ), 'industry' => array_merge( array( '' ), array_keys( mktgc_presets() ) ), 'model' => array( 'strict', 'standard' ), 'google_mode' => array( 'basic', 'advanced' ),
+		'status' => array( 'off', 'preview', 'live' ), 'industry' => array_merge( array( '' ), array_keys( mktgc_presets() ) ), 'model' => array( 'strict', 'measure', 'standard' ), 'google_mode' => array( 'basic', 'advanced' ),
 		'gpc_scope' => array( 'all', 'marketing' ), 'emphasis' => array( 'balanced', 'equal' ), 'layout' => array( 'card', 'bar', 'corner', 'center' ), 'theme' => array( 'light', 'dark' ),
 		'badge' => array( 'auto', 'badge', 'none' ), 'hipaa' => array( 'yes', 'no', 'unknown' ), 'call_recording' => array( 'yes', 'no', 'unknown' ), 'update_ring' => array( 'early', 'stable' ),
 	);
@@ -102,6 +103,8 @@ function mktgc_sanitize( $in, $old ) {
 			$out[ $k ] = sanitize_hex_color( $v ) ? sanitize_hex_color( $v ) : $def;
 		} elseif ( in_array( $k, array( 'logo', 'glba_url', 'npp_url' ), true ) ) {
 			$out[ $k ] = esc_url_raw( $v );
+		} elseif ( 'report_email' === $k ) {
+			$out[ $k ] = implode( ', ', array_filter( array_map( 'sanitize_email', preg_split( '/[\s,;]+/', (string) $v ) ) ) );
 		} elseif ( in_array( $k, array( 'biz_email', 'alert_email' ), true ) ) {
 			$out[ $k ] = sanitize_email( $v );
 		} elseif ( 'custom_css' === $k ) {

@@ -66,11 +66,21 @@ async function suite(label) {
   settings({ ...PRE.healthcare, biz_name: 'Test Co' }); v = await visit(); await v.click('all');
   for (const t of ['gtm.js', 'cdn.callrail.com', 'js.callrail.com']) ok('loads ' + t, v.has(t)); ok('Analytics itself still reports', v.has('google-analytics.com/g/collect')); for (const t of ['clarity.ms', 'hotjar.com', 'facebook', 'doubleclick', 'googlesyndication']) ok('never loads ' + t, !v.has(t));
   ok('ad signals stay denied', (await v.consent()).includes('update granted denied'), JSON.stringify(await v.consent())); await v.close();
-  console.log('Standard (local business)');
+  console.log('Measure (local business default)');
   settings({ ...PRE.small_business, biz_name: 'Test Co' });
+  v = await visit(); ok('banner shows, analytics on before a choice', (await v.banner()) && v.has('gtm.js') && v.has('google-analytics.com/g/collect'), v.trackers().join(' '));
+  ok('marketing waits: no CallRail, Facebook or ad calls', !v.has('callrail') && !v.has('facebook') && !v.has('doubleclick') && !v.has('googlesyndication'), v.trackers().join(' '));
+  ok('consent default: analytics granted, ads denied', (await v.consent())[0] === 'default granted denied', JSON.stringify(await v.consent()));
+  ok('Measure wording shown', (await v.page.$eval('#cc-main .cm__title', e => e.textContent)).includes('measure visits'));
+  await v.click('all'); ok('Allow all then loads marketing', v.has('cdn.callrail.com') && v.has('connect.facebook.net'), v.trackers().join(' ')); ok('recorded as measure', v.posts.some(p => p.startsWith('consent') && p.includes('"measure"')), v.posts.join()); await v.close();
+  v = await visit(); v.hits.length = 0; await Promise.all([v.page.waitForNavigation({ waitUntil: 'networkidle0' }), v.page.click('#cc-main .cm [data-role="necessary"]')]);
+  ok('Decline: analytics cookies gone, only cookie-free Google', v.trackers().every(x => /googletagmanager\.com|google-analytics\.com/.test(x)) && (await v.consent())[0] === 'default denied denied', v.trackers().join(' ') + JSON.stringify(await v.consent())); await v.close();
+  console.log('Standard');
+  settings({ ...PRE.small_business, model: 'standard', biz_name: 'Test Co' });
   v = await visit(); ok('Arizona visitor: banner + tracking on', (await v.banner()) && TRK.every(t => v.has(t)), TRK.filter(t => !v.has(t)).join()); ok('consent default granted', (await v.consent())[0] === 'default granted granted'); v.hits.length = 0;
   await Promise.all([v.page.waitForNavigation({ waitUntil: 'networkidle0' }), v.page.click('#cc-main .cm [data-role="necessary"]')]);
   const t = v.trackers(); ok('Decline: only cookie-free Google left', t.length > 0 && t.every(x => /googletagmanager\.com|google-analytics\.com/.test(x)), t.join(' ')); ok('consent denied after decline', (await v.consent())[0] === 'default denied denied', JSON.stringify(await v.consent())); await v.close();
+  v = await visit({ path: '/?utm_source=Google&utm_medium=cpc&utm_campaign=Spring+Promo' }); ok('visit source sent with the page view', v.posts.some(p => p.startsWith('count') && p.includes('"src"') && p.includes('Spring')), v.posts.join()); await v.close();
   for (const tz of ['America/Los_Angeles', 'Europe/Berlin']) { v = await visit({ tz }); ok(tz + ': nothing before a choice', v.trackers().length === 0, v.trackers().join(' ')); await v.close(); }
   v = await visit({ gpc: true }); ok('GPC: marketing off, analytics on', v.has('gtm.js') && !v.has('callrail') && !v.has('facebook') && !v.has('doubleclick'), v.trackers().join(' ')); await v.close();
 }

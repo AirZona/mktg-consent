@@ -3,7 +3,7 @@
 	var S = w.mktgConsent, CC = w.CookieConsent;
 	if (!S || !CC) { return; }
 	var C = S.cfg, lang = (d.documentElement.lang || 'en').slice(0, 2).toLowerCase(), T = C.text[lang] || C.text.en;
-	var copy = S.strict ? T.strict : T.standard, gpcAuto = false, root;
+	var copy = S.strict ? T.strict : (T[C.model] || T.standard), gpcAuto = false, root;
 
 	function send(path, data) {
 		var body = JSON.stringify(data);
@@ -13,7 +13,7 @@
 	}
 	function record(cookie, changed) {
 		var p = CC.getUserPreferences(), action = gpcAuto ? 'gpc' : { all: 'accept', necessary: 'decline', custom: 'custom' }[p.acceptType];
-		send('consent', { id: cookie.consentId, action: action, changed: changed ? 1 : 0, cats: cookie.categories, model: S.strict ? 'strict' : 'standard', rev: C.rev, v: C.version, gpc: S.gpc ? 1 : 0, lang: lang });
+		send('consent', { id: cookie.consentId, action: action, changed: changed ? 1 : 0, cats: cookie.categories, model: S.strict ? 'strict' : C.model, rev: C.rev, v: C.version, gpc: S.gpc ? 1 : 0, lang: lang });
 	}
 	function decide(o, changed) {
 		record(o.cookie, changed);
@@ -135,10 +135,20 @@
 	}
 	embeds();
 
-	/* Cookie-free totals for visitors that Analytics can't see. No identifier is sent or stored. */
+	/* Cookie-free totals for every visitor: page views, where visits come from, calls and forms.
+	   Nothing is stored in the browser and no identifier is sent. A visit starts when the visitor arrives from somewhere else. */
 	if (C.counts) {
-		var count = function (m) { if (!S.cats.analytics) { send('count', { m: m, p: location.pathname }); } };
-		count('view');
+		var count = function (m, src) { var o = { m: m, p: location.pathname, a: S.cats.analytics ? 1 : 0 }; if (src) { o.src = src; } send('count', o); };
+		var src = null;
+		try {
+			var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {}, q = new URLSearchParams(location.search);
+			var ref = d.referrer ? new URL(d.referrer).hostname : '', bare = function (h) { return h.replace(/^www\./, ''); };
+			if (nav.type !== 'reload' && nav.type !== 'back_forward' && (!ref || bare(ref) !== bare(location.hostname))) {
+				src = { r: ref, s: q.get('utm_source') || '', md: q.get('utm_medium') || '', c: q.get('utm_campaign') || '',
+					k: q.has('gclid') || q.has('gbraid') || q.has('wbraid') ? 'g' : q.has('msclkid') ? 'b' : q.has('fbclid') ? 'f' : '' };
+			}
+		} catch (e) {}
+		count('view', src);
 		d.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="tel:"]'); if (a) { count('call'); } });
 		d.addEventListener('wpcf7mailsent', function () { count('form'); });
 		if (w.jQuery) { w.jQuery(d).on('submit_success gform_confirmation_loaded wpformsAjaxSubmitSuccess', function () { count('form'); }); }

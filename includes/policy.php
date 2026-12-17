@@ -118,17 +118,19 @@ class MKTGC_Policy {
 		if ( 'strict' === $s['model'] ) {
 			$h .= 'Every optional tool stays off until you allow it in our cookie banner. If you decline or ignore the banner, the optional tools don’t load.';
 		} else {
-			$h .= 'Optional tools are on when you visit, and you can turn them off at any time by choosing “Decline” in our cookie banner.';
+			$h .= 'measure' === $s['model']
+				? 'Analytics tools are on when you visit, and you can turn them off at any time by choosing “Decline” in our cookie banner. Advertising and marketing tools, including call tracking, stay off until you allow them.'
+				: 'Optional tools are on when you visit, and you can turn them off at any time by choosing “Decline” in our cookie banner.';
 			if ( $s['strict_zones'] ) {
 				$h .= ' If your device is set to a time zone used in California or Europe, optional tools stay off until you allow them.';
 			}
 		}
 		$h .= '</p><p>You can change your choice at any time with the <a href="#cookie-settings">Cookie settings</a> link on every page. If you turn a tool off, we also delete the cookies it set on this site.</p>';
-		if ( 'advanced' === $s['google_mode'] && 'standard' === $s['model'] && ( isset( MKTGC_Frontend::in_use()['ga4'] ) || isset( MKTGC_Frontend::in_use()['gtm'] ) ) ) {
+		if ( 'advanced' === $s['google_mode'] && 'strict' !== $s['model'] && ( isset( MKTGC_Frontend::in_use()['ga4'] ) || isset( MKTGC_Frontend::in_use()['gtm'] ) ) ) {
 			$h .= '<p>If you decline, Google’s tools stop using cookies, but they still send Google basic, cookie-free signals (such as that a page was viewed) that Google uses to estimate overall traffic.</p>';
 		}
 		if ( $s['anon_counts'] ) {
-			$h .= '<p>When analytics is off, our own site still adds up how many times each page is viewed and how many calls and forms are started. These are totals only. They use no cookies and don’t identify you.</p>';
+			$h .= '<p>Our own site also keeps simple totals for every visit, whatever you choose: how many pages are viewed, what kind of website or ad campaign the visit came from (for example a search engine or a social network), and how many calls and forms are started. These are totals only. They use no cookies, store nothing on your device, aren’t linked to you, and aren’t shared with other companies.</p>';
 		}
 		$h .= '<h3>Global Privacy Control</h3><p>If your browser sends a Global Privacy Control signal, we treat it as a request to opt out and turn off ' . ( 'all' === $s['gpc_scope'] ? 'all optional tools' : 'our marketing tools' ) . ' automatically, unless you choose otherwise in Cookie settings. Browsers also offer an older “Do Not Track” setting. There is no common standard for it, so we don’t respond to it.</p>';
 		return $h;

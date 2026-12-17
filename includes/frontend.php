@@ -30,6 +30,7 @@ class MKTGC_Frontend {
 		$en  = array(
 			'strict'   => array( 'title' => 'Is it OK if we measure our website?', 'text' => 'With your permission, we use cookies and similar tools to learn which pages, ads and phone numbers help people find us. The site works the same either way.' ),
 			'standard' => array( 'title' => 'We use cookies to improve this site', 'text' => 'Cookies and similar tools show us which pages, ads and phone numbers help people find us. Allow them, or decline and we’ll turn them off. The site works the same either way.' ),
+			'measure'  => array( 'title' => 'We measure visits to improve this site', 'text' => 'We use analytics cookies to see which pages and listings help people find us. Advertising and call tracking stay off unless you allow them. You can decline analytics too, and the site works the same either way.' ),
 			'accept' => 'Allow all', 'reject' => 'Decline', 'prefs' => 'Choose what to allow', 'save' => 'Save my choices', 'close' => 'Close',
 			'privacy' => 'Privacy Policy', 'cookies' => 'Cookie Policy', 'settings' => 'Cookie settings',
 			'pm_title' => 'Cookie settings', 'pm_text' => 'Choose what ' . ( $biz ? esc_html( $biz ) : 'this site' ) . ' may use. You can change this any time with the “Cookie settings” link.',
@@ -46,6 +47,7 @@ class MKTGC_Frontend {
 		$es = array(
 			'strict'   => array( 'title' => '¿Nos permite medir el uso de nuestro sitio?', 'text' => 'Con su permiso, usamos cookies y herramientas similares para saber qué páginas, anuncios y números de teléfono ayudan a las personas a encontrarnos. El sitio funciona igual en ambos casos.' ),
 			'standard' => array( 'title' => 'Usamos cookies para mejorar este sitio', 'text' => 'Las cookies y herramientas similares nos muestran qué páginas, anuncios y números de teléfono ayudan a las personas a encontrarnos. Permítalas o rechácelas y las desactivaremos. El sitio funciona igual en ambos casos.' ),
+			'measure'  => array( 'title' => 'Medimos las visitas para mejorar este sitio', 'text' => 'Usamos cookies de análisis para saber qué páginas y anuncios ayudan a las personas a encontrarnos. La publicidad y el seguimiento de llamadas permanecen desactivados a menos que usted los permita. También puede rechazar el análisis; el sitio funciona igual en ambos casos.' ),
 			'accept' => 'Permitir todo', 'reject' => 'Rechazar', 'prefs' => 'Elegir qué permitir', 'save' => 'Guardar mis opciones', 'close' => 'Cerrar',
 			'privacy' => 'Política de privacidad', 'cookies' => 'Política de cookies', 'settings' => 'Configuración de cookies',
 			'pm_title' => 'Configuración de cookies', 'pm_text' => 'Elija qué puede usar ' . ( $biz ? esc_html( $biz ) : 'este sitio' ) . '. Puede cambiarlo en cualquier momento con el enlace “Configuración de cookies”.',
@@ -59,7 +61,7 @@ class MKTGC_Frontend {
 				'marketing'  => array( 'Marketing', 'Nos muestra qué anuncios generan llamadas y consultas.' ),
 			),
 		);
-		foreach ( array( 'strict', 'standard' ) as $m ) { // Custom wording replaces the English text only.
+		foreach ( array( 'strict', 'measure', 'standard' ) as $m ) { // Custom wording replaces the English text only.
 			foreach ( array( 'title', 'text' ) as $k ) {
 				if ( '' !== trim( (string) mktgc_get( $k ) ) ) {
 					$en[ $m ][ $k ] = esc_html( mktgc_get( $k ) );
