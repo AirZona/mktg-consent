@@ -4,7 +4,7 @@ defined( 'ABSPATH' ) || exit;
 
 class MKTGC_Log {
 
-	const DB = '2';
+	const DB = '3';
 
 	public static function t( $n ) {
 		global $wpdb;
@@ -63,12 +63,23 @@ class MKTGC_Log {
 			n int(10) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (day, metric, source, medium, campaign, ga)
 		) $c;" );
+		// Visits by place and by hour, each counted on its own so no row describes one person.
+		dbDelta( 'CREATE TABLE ' . self::t( 'dims' ) . " (
+			day date NOT NULL,
+			kind varchar(8) NOT NULL,
+			a varchar(60) NOT NULL DEFAULT '',
+			b varchar(60) NOT NULL DEFAULT '',
+			c varchar(60) NOT NULL DEFAULT '',
+			n int(10) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (day, kind, a, b, c)
+		) $c;" );
 		update_option( 'mktgc_db', self::DB );
 	}
 
 	public static function routes() {
 		register_rest_route( 'mktgc/v1', '/consent', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'save_consent' ), 'permission_callback' => '__return_true' ) );
 		register_rest_route( 'mktgc/v1', '/count', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'save_count' ), 'permission_callback' => '__return_true' ) );
+		register_rest_route( 'mktgc/v1', '/feed', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'feed' ), 'permission_callback' => '__return_true' ) );
 	}
 
 	/** One-way: the address can't be read back, but a person who gives us their address can be matched. */
@@ -131,7 +142,20 @@ class MKTGC_Log {
 		if ( 'view' === $m && isset( $p['src'] ) && is_array( $p['src'] ) ) {
 			$rows[] = array_merge( array( 'visit' ), self::classify( $p['src'] ) );
 		}
-		$t = self::t( 'traffic' );
+		$t   = self::t( 'traffic' );
+		$day = wp_date( 'Y-m-d' ); // Reports follow the site's own calendar.
+		if ( 'view' === $m && isset( $p['src'] ) && is_array( $p['src'] ) ) {
+			$d    = self::t( 'dims' );
+			$loc  = self::location();
+			$dims = array( array( 'loc', $loc[0], $loc[1], $loc[2] ), array( 'hour', wp_date( 'H' ), '', '' ) );
+			foreach ( $dims as $r ) {
+				if ( 'loc' === $r[0] && ! $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $d WHERE day=%s AND kind='loc' AND a=%s AND b=%s AND c=%s", $day, $r[1], $r[2], $r[3] ) )
+					&& (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $d WHERE day=%s", $day ) ) >= 1000 ) {
+					$r = array( 'loc', $r[1], $r[2], '(other)' );
+				}
+				$wpdb->query( $wpdb->prepare( "INSERT INTO $d (day, kind, a, b, c, n) VALUES (%s, %s, %s, %s, %s, 1) ON DUPLICATE KEY UPDATE n = n + 1", $day, $r[0], $r[1], $r[2], $r[3] ) );
+			}
+		}
 		foreach ( $rows as $r ) {
 			if ( 'visit' === $r[0] && ! $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $t WHERE day=%s AND metric='visit' AND source=%s AND medium=%s AND campaign=%s", $day, $r[1], $r[2], $r[3] ) )
 				&& (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $t WHERE day=%s", $day ) ) >= 1000 ) {
@@ -141,6 +165,61 @@ class MKTGC_Log {
 		}
 		// phpcs:enable
 		return new WP_REST_Response( null, 204 );
+	}
+
+	/** Country, state and city from Cloudflare's location headers. The IP address itself is never stored. */
+	public static function location() {
+		$get = function ( $k ) { return isset( $_SERVER[ $k ] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER[ $k ] ) ), 0, 60 ) : ''; }; // phpcs:ignore
+		$cc  = strtoupper( $get( 'HTTP_CF_IPCOUNTRY' ) );
+		$cc  = preg_match( '/^[A-Z]{2}$/', $cc ) && ! in_array( $cc, array( 'XX', 'T1' ), true ) ? $cc : '';
+		return array( '' !== $cc ? $cc : '(unknown)', '' !== $get( 'HTTP_CF_REGION' ) ? $get( 'HTTP_CF_REGION' ) : '(unknown)', '' !== $get( 'HTTP_CF_IPCITY' ) ? $get( 'HTTP_CF_IPCITY' ) : '(unknown)' );
+	}
+
+	public static function feed_key( $new = false ) {
+		$k = get_option( 'mktgc_feed_key' );
+		if ( $new ) {
+			$k = wp_generate_password( 32, false );
+			update_option( 'mktgc_feed_key', $k, false );
+		}
+		return $k ? $k : '';
+	}
+
+	public static function feed_url() {
+		$k = self::feed_key();
+		return $k ? add_query_arg( array( 'key' => $k, 'days' => 400 ), rest_url( 'mktgc/v1/feed' ) ) : '';
+	}
+
+	/** Daily totals as CSV for Looker Studio (through Google Sheets IMPORTDATA). Totals only: nothing about any one visitor. */
+	public static function feed( WP_REST_Request $req ) {
+		global $wpdb;
+		$k = self::feed_key();
+		if ( ! $k || ! hash_equals( $k, (string) $req->get_param( 'key' ) ) ) {
+			return new WP_REST_Response( null, 403 );
+		}
+		$since = wp_date( 'Y-m-d', time() - max( 1, min( 800, (int) $req->get_param( 'days' ) ? (int) $req->get_param( 'days' ) : 400 ) ) * DAY_IN_SECONDS );
+		// phpcs:disable
+		$tr = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'traffic' ) . ' WHERE day >= %s ORDER BY day', $since ) );
+		$dm = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t( 'dims' ) . ' WHERE day >= %s ORDER BY day', $since ) );
+		// phpcs:enable
+		$f = fopen( 'php://temp', 'w+' );
+		$put = function ( $line ) use ( $f ) {
+			fputcsv( $f, array_map( function ( $v ) { return preg_match( '/^[=+\-@\t\r]/', (string) $v ) ? "'" . $v : $v; }, $line ), ',', '"', '\\' );
+		};
+		$put( array( 'date', 'breakdown', 'metric', 'channel', 'source', 'medium', 'campaign', 'country', 'state', 'city', 'hour', 'analytics_on', 'count' ) );
+		foreach ( $tr as $r ) {
+			$v = 'visit' === $r->metric;
+			$put( array( $r->day, $v ? 'source' : 'totals', $r->metric, $v ? self::channel( $r->source, $r->medium ) : '', $r->source, $r->medium, $r->campaign, '', '', '', '', $r->ga, $r->n ) );
+		}
+		foreach ( $dm as $r ) {
+			$l = 'loc' === $r->kind;
+			$put( array( $r->day, $l ? 'location' : 'hour', 'visit', '', '', '', '', $l ? $r->a : '', $l ? $r->b : '', $l ? $r->c : '', $l ? '' : $r->a, '', $r->n ) );
+		}
+		rewind( $f );
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Cache-Control: no-store' );
+		header( 'X-Robots-Tag: noindex' );
+		echo stream_get_contents( $f ); // phpcs:ignore
+		exit;
 	}
 
 	const BOTS = '/bot|crawl|spider|slurp|preview|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|curl|wget|python|scrapy|facebookexternalhit/i';
@@ -228,6 +307,24 @@ class MKTGC_Log {
 		foreach ( array( 'channels', 'sources', 'campaigns' ) as $k ) {
 			arsort( $out[ $k ] );
 		}
+		// phpcs:disable
+		$loc = $wpdb->get_results( $wpdb->prepare( 'SELECT a, b, c, SUM(n) n FROM ' . self::t( 'dims' ) . " WHERE day BETWEEN %s AND %s AND kind = 'loc' GROUP BY a, b, c ORDER BY n DESC LIMIT 12", $from, $to ) );
+		$hrs = $wpdb->get_results( $wpdb->prepare( 'SELECT a, SUM(n) n FROM ' . self::t( 'dims' ) . " WHERE day BETWEEN %s AND %s AND kind = 'hour' GROUP BY a", $from, $to ) );
+		$wd  = $wpdb->get_results( $wpdb->prepare( 'SELECT day, SUM(n) n FROM ' . self::t( 'traffic' ) . " WHERE day BETWEEN %s AND %s AND metric = 'visit' GROUP BY day", $from, $to ) );
+		// phpcs:enable
+		$out['places'] = array();
+		foreach ( $loc as $r ) {
+			$out['places'][ implode( ', ', array_filter( array( $r->c, $r->b, $r->a ), function ( $x ) { return '(unknown)' !== $x; } ) ) ?: 'Unknown' ] = (int) $r->n;
+		}
+		$out['times'] = array( 'Night (12–6 am)' => 0, 'Morning (6 am–12 pm)' => 0, 'Afternoon (12–6 pm)' => 0, 'Evening (6 pm–12 am)' => 0 );
+		$keys         = array_keys( $out['times'] );
+		foreach ( $hrs as $r ) {
+			$out['times'][ $keys[ intdiv( (int) $r->a, 6 ) ] ] += (int) $r->n;
+		}
+		$out['days'] = array_fill_keys( array( 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday' ), 0 );
+		foreach ( $wd as $r ) {
+			$out['days'][ gmdate( 'l', strtotime( $r->day . ' 12:00:00 UTC' ) ) ] += (int) $r->n;
+		}
 		$out['sources']   = array_slice( $out['sources'], 0, 15, true );
 		$out['campaigns'] = array_slice( $out['campaigns'], 0, 10, true );
 		return $out;
@@ -266,6 +363,19 @@ class MKTGC_Log {
 				$rows[] = array( $k, $n( $v ) );
 			}
 			$h .= '<h3>Top sources</h3>' . $tbl( array( 'Source / medium', 'Visits' ), $rows );
+		}
+		$list = function ( $title, $head, $data ) use ( $tbl, $n, $pct, $tr ) {
+			$rows = array();
+			foreach ( $data as $k => $v ) {
+				$rows[] = array( $k, $n( $v ), $pct( $v, $tr['visit'] ) );
+			}
+			return '<h3>' . esc_html( $title ) . '</h3>' . $tbl( array( $head, 'Visits', 'Share' ), $rows );
+		};
+		if ( ! empty( $tr['places'] ) && array_keys( $tr['places'] ) !== array( 'Unknown' ) ) {
+			$h .= $list( 'Where visitors are', 'Place', $tr['places'] );
+		}
+		if ( $tr['visit'] ) {
+			$h .= $list( 'Time of day', 'When (site time)', $tr['times'] ) . $list( 'Day of the week', 'Day', $tr['days'] );
 		}
 		if ( $tr['campaigns'] ) {
 			$rows = array();

@@ -16,7 +16,11 @@ Self-hosted cookie consent for WordPress: banner, tracker blocking, consent reco
 
 ## Traffic totals and monthly summary
 
-The site counts every visitor itself, with no cookies, nothing stored in the browser and no identifier: visits by source (campaign tags, ad click markers, referring site), page views, call taps and forms. Visitors who decline are included. Settings > Consent > Records shows the last 30 days and a daily CSV. Put addresses in "Monthly summary to" and a summary email goes out on the 1st for the month before.
+The site counts every visitor itself, with no cookies, nothing stored in the browser and no identifier: visits by source (campaign tags, ad click markers, referring site), by place (country, state, city from Cloudflare's location headers; the IP is never stored) and by hour, plus page views, call taps and forms. Source, place and hour are counted separately so no row describes one person.
+
+City and state need Cloudflare's "Add visitor location headers" managed transform (Rules > Transform Rules > Managed Transforms). Country works on any Cloudflare site. Visitors who decline are included. Settings > Consent > Records shows the last 30 days and a daily CSV. Put addresses in "Monthly summary to" and a summary email goes out on the 1st for the month before.
+
+The Records tab has a Looker Studio feed: a private link a Google Sheet reads with IMPORTDATA.
 
 These totals are never sent to Google Analytics or anyone else. Sending decliners' visits to another company would break the promise the banner and policies make.
 

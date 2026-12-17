@@ -59,6 +59,9 @@ class MKTGC_Admin {
 		} elseif ( 'report' === $do ) {
 			$sent = MKTGC_Log::send_report( gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS ), gmdate( 'Y-m-d' ) );
 			$to   = self::url( 'records', array( 'done' => $sent ? 'report' : 'nomail' ) );
+		} elseif ( 'feed' === $do ) {
+			MKTGC_Log::feed_key( true );
+			$to = self::url( 'records', array( 'done' => 'feed' ) ) . '#feed';
 		} elseif ( 'reask' === $do ) {
 			$s['revision']++;
 			mktgc_save( $s );
@@ -107,7 +110,7 @@ class MKTGC_Admin {
 		$tab  = isset( $_GET['tab'], self::$tabs[ $_GET['tab'] ] ) ? sanitize_key( $_GET['tab'] ) : 'setup'; // phpcs:ignore
 		$s    = mktgc_all();
 		$done = isset( $_GET['done'] ) ? sanitize_key( $_GET['done'] ) : ''; // phpcs:ignore
-		$msg  = array( 'saved' => 'Saved.', 'scan' => 'Scan finished.', 'status' => 'Updated.', 'reask' => 'Every visitor will be asked again.', 'fail' => 'The page could not be created.', 'report' => 'Summary sent.', 'nomail' => 'The email could not be sent. Check the site’s mail setup.' );
+		$msg  = array( 'saved' => 'Saved.', 'scan' => 'Scan finished.', 'status' => 'Updated.', 'reask' => 'Every visitor will be asked again.', 'fail' => 'The page could not be created.', 'report' => 'Summary sent.', 'feed' => 'New feed link created. Any old link no longer works.', 'nomail' => 'The email could not be sent. Check the site’s mail setup.' );
 		echo '<div class="wrap mc"><header class="mc-head"><h1>Consent</h1><span class="mc-status mc-' . esc_attr( $s['status'] ) . '">' . esc_html( array( 'off' => 'Off', 'preview' => 'Preview: only admins see it', 'live' => 'Live' )[ $s['status'] ] ) . '</span></header>';
 		echo '<nav class="nav-tab-wrapper">';
 		foreach ( self::$tabs as $k => $l ) {
@@ -317,6 +320,16 @@ class MKTGC_Admin {
 		echo MKTGC_Log::traffic_html( MKTGC_Log::traffic( gmdate( 'Y-m-d', time() - 29 * DAY_IN_SECONDS ), gmdate( 'Y-m-d' ) ) ); // phpcs:ignore
 		echo '<div class="mc-actions"><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=mktgc_export&what=traffic' ), 'mktgc_export' ) ) . '">Download daily traffic (CSV)</a>';
 		echo ( mktgc_get( 'report_email' ) ? self::button( 'report', 'Email this summary now' ) : '' ) . '</div>'; // phpcs:ignore
+		echo '</section><section class="mc-card" id="feed"><h2>Looker Studio feed</h2>';
+		$feed = MKTGC_Log::feed_url();
+		if ( $feed ) {
+			echo '<p class="mc-lead">In a Google Sheet, put this in cell A1. Then in Looker Studio add the sheet as a data source. It refreshes about once an hour. Daily totals only, no individual visitors. Keep the link private.</p>';
+			echo '<p><input type="text" class="large-text code" readonly onclick="this.select()" value="' . esc_attr( '=IMPORTDATA("' . $feed . '")' ) . '"></p>';
+			echo '<p class="mc-help">Each row has a “breakdown”: source, location, hour or totals. Filter on it in Looker Studio so visits aren’t counted twice.</p>';
+		} else {
+			echo '<p class="mc-lead">Daily totals as a link that a Google Sheet can read, for client dashboards in Looker Studio.</p>';
+		}
+		echo '<div class="mc-actions">' . self::button( 'feed', $feed ? 'Replace the link' : 'Create a feed link', '', $feed ? 'The current link will stop working. Continue?' : '' ) . '</div>'; // phpcs:ignore
 		echo '</section><section class="mc-card"><h2>Visitors Analytics can’t see, last 30 days</h2><dl class="mc-stats">';
 		foreach ( array( 'view' => 'Page views', 'call' => 'Call taps', 'form' => 'Forms sent' ) as $k => $l ) {
 			echo '<div><dt>' . esc_html( $l ) . '</dt><dd>' . esc_html( number_format_i18n( isset( $st['counts'][ $k ] ) ? $st['counts'][ $k ]->n : 0 ) ) . '</dd></div>';

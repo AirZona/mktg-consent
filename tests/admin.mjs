@@ -48,6 +48,18 @@ await tab('records'); await clean('Records with traffic'); ok('traffic summary s
 const tcsv = await p.evaluate(async () => (await fetch([...document.querySelectorAll('a')].find(a => a.textContent.includes('daily traffic')).href)).text()); ok('traffic CSV works', tcsv.includes('Paid search') && tcsv.includes('mailchimp'), tcsv.slice(0, 300));
 wp('mktgc_save(mktgc_sanitize(array("report_email"=>"a@example.com, junk"),mktgc_all()));'); ok('report email list cleaned', JSON.parse(wp('echo json_encode(mktgc_get("report_email"));')) === 'a@example.com');
 ok('report builds and sends', wp('add_filter("pre_wp_mail",function($n,$a){echo strpos($a["message"],"Paid search")!==false&&strpos($a["subject"],"website summary")!==false?"SENT":"BAD";return true;},10,2); MKTGC_Log::send_report(gmdate("Y-m-d",time()-86400),gmdate("Y-m-d",time()+86400));').includes('SENT'));
+console.log('Location, time and feed');
+await fetch(`${B}/wp-json/mktgc/v1/count`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 Chrome/143', 'CF-IPCountry': 'US', 'CF-Region': 'Arizona', 'CF-IPCity': 'Tucson' }, body: JSON.stringify({ m: 'view', p: '/', a: 0, src: { r: '' } }) });
+const tr2 = JSON.parse(wp('echo json_encode(MKTGC_Log::traffic(wp_date("Y-m-d",time()-86400),wp_date("Y-m-d",time()+86400)));'));
+ok('place counted from Cloudflare headers, no IP stored', tr2.places['Tucson, Arizona, US'] === 1 && !wp('global $wpdb; echo json_encode($wpdb->get_results("SELECT * FROM ".MKTGC_Log::t("dims")));').match(/\d+\.\d+\.\d+\.\d+/), JSON.stringify(tr2.places));
+ok('time of day and weekday counted', Object.values(tr2.times).reduce((a, b) => a + b, 0) >= 1 && Object.values(tr2.days).reduce((a, b) => a + b, 0) === tr2.visit, JSON.stringify([tr2.times, tr2.days, tr2.visit]));
+ok('feed refused without a key', (await fetch(`${B}/wp-json/mktgc/v1/feed`)).status === 403);
+await tab('records'); await nav(() => p.evaluate(() => document.querySelector('input[value=feed]').form.requestSubmit()));
+const formula = await p.$eval('#feed input[readonly]', e => e.value); const furl = formula.match(/"(.+)"/)[1];
+const fcsv = await (await fetch(furl)).text(); ok('feed link works for Google Sheets', formula.startsWith('=IMPORTDATA(') && fcsv.startsWith('date,breakdown') && fcsv.includes('location,visit,,,,,US,Arizona,Tucson') && fcsv.includes(',hour,visit,'), fcsv.slice(0, 400));
+ok('wrong key refused', (await fetch(furl.replace(/key=\w+/, 'key=wrong'))).status === 403);
+await nav(() => p.evaluate(() => document.querySelector('input[value=feed]').form.requestSubmit())); ok('replacing the link kills the old one', (await fetch(furl)).status === 403);
+await tab('records'); await clean('Records with feed'); ok('places shown', (await p.evaluate(() => document.body.innerText)).includes('Tucson, Arizona, US'));
 console.log('Update timing'); const au = wp(`$i=(object)array("plugin"=>"mktg-consent/mktg-consent.php","new_version"=>"9.9"); $r=array(MKTGC_Updates::auto(null,$i)); update_option("mktgc_seen_versions",array("9.9"=>time()-3600)); $r[]=MKTGC_Updates::auto(null,$i); update_option("mktgc_seen_versions",array("9.9"=>time()-3*86400)); $r[]=MKTGC_Updates::auto(null,$i); $r[]=MKTGC_Updates::auto("keep",(object)array("plugin"=>"other/x.php")); echo json_encode($r); delete_option("mktgc_seen_versions");`);
 ok('waits 48 hours, then installs; other plugins untouched', au === '[false,false,true,"keep"]', au);
 await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

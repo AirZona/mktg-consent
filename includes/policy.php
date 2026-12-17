@@ -130,7 +130,7 @@ class MKTGC_Policy {
 			$h .= '<p>If you decline, Google’s tools stop using cookies, but they still send Google basic, cookie-free signals (such as that a page was viewed) that Google uses to estimate overall traffic.</p>';
 		}
 		if ( $s['anon_counts'] ) {
-			$h .= '<p>Our own site also keeps simple totals for every visit, whatever you choose: how many pages are viewed, what kind of website or ad campaign the visit came from (for example a search engine or a social network), and how many calls and forms are started. These are totals only. They use no cookies, store nothing on your device, aren’t linked to you, and aren’t shared with other companies.</p>';
+			$h .= '<p>Our own site also keeps simple totals for every visit, whatever you choose: how many pages are viewed, what kind of website or ad campaign the visit came from (for example a search engine or a social network), the general area it came from (country, state and city, worked out from the connection; your IP address is not stored), the time of day, and how many calls and forms are started. Each of these is counted separately, as totals only. They use no cookies, store nothing on your device, aren’t linked to you, and aren’t sold or shared with other companies.</p>';
 		}
 		$h .= '<h3>Global Privacy Control</h3><p>If your browser sends a Global Privacy Control signal, we treat it as a request to opt out and turn off ' . ( 'all' === $s['gpc_scope'] ? 'all optional tools' : 'our marketing tools' ) . ' automatically, unless you choose otherwise in Cookie settings. Browsers also offer an older “Do Not Track” setting. There is no common standard for it, so we don’t respond to it.</p>';
 		return $h;
