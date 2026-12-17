@@ -7,7 +7,7 @@ const wp = (...a) => execFileSync('docker-compose', ['-f', dir + 'docker-compose
 const settings = o => wp('eval', `mktgc_save(mktgc_sanitize(json_decode(base64_decode('${Buffer.from(JSON.stringify(o)).toString('base64')}'),true),array_merge(mktgc_defaults(),array('status'=>'live'))));`);
 const PRE = JSON.parse(wp('eval', 'echo json_encode(array_map(function($p){return $p["set"];},mktgc_presets()));'));
 const STUB = {
-  'googletagmanager.com/gtm.js': `(function(){['https://js.callrail.com/group/2/swap.js','https://static.hotjar.com/c/hotjar-1.js','https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?x'].forEach(function(u,i){var s=document.createElement('script');if(i==1){s.setAttribute('src',u)}else{s.src=u}document.head.appendChild(s)})})();document.cookie='_ga=GA1.1.1;path=/';document.cookie='_ga_TEST=1;path=/'`,
+  'googletagmanager.com/gtm.js': `(function(){['https://js.callrail.com/group/2/swap.js','https://static.hotjar.com/c/hotjar-1.js','https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?x'].forEach(function(u,i){var s=document.createElement('script');if(i==1){s.setAttribute('src',u)}else{s.src=u}document.head.appendChild(s)})})();fetch('https://pagead2.googlesyndication.com/ccm/f');navigator.sendBeacon('https://pagead2.googlesyndication.com/ccm/b');new Image().src='https://pagead2.googlesyndication.com/ccm/i';var x=new XMLHttpRequest();x.open('GET','https://pagead2.googlesyndication.com/ccm/x');x.send();fetch('https://www.google-analytics.com/g/collect');document.cookie='_ga=GA1.1.1;path=/';document.cookie='_ga_TEST=1;path=/'`,
   'fbevents.js': `document.cookie='_fbp=1;path=/'`, 'cdn.callrail.com': `document.cookie='calltrk_session=1;path=/';localStorage.setItem('calltrk_x','1')`,
 };
 const browser = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--disable-blink-features=AutomationControlled', '--no-first-run'] });
@@ -36,7 +36,7 @@ async function visit({ tz = 'America/Phoenix', gpc = false, w = 1280, h = 860, m
     banner: () => page.evaluate(() => document.documentElement.classList.contains('show--consent')),
     consent: () => page.evaluate(() => dataLayer.filter(x => x[0] === 'consent').map(x => [x[1], x[2].analytics_storage, x[2].ad_storage].join(' '))) };
 }
-const TRK = ['googletagmanager.com/gtm.js', 'gtag/js', 'clarity.ms', 'connect.facebook.net', 'cdn.callrail.com', 'js.callrail.com', 'hotjar.com', 'youtube.com/embed', 'doubleclick.net'];
+const TRK = ['googletagmanager.com/gtm.js', 'gtag/js', 'clarity.ms', 'connect.facebook.net', 'cdn.callrail.com', 'js.callrail.com', 'hotjar.com', 'youtube.com/embed', 'doubleclick.net', 'googlesyndication.com/ccm/f', 'googlesyndication.com/ccm/b', 'googlesyndication.com/ccm/i', 'googlesyndication.com/ccm/x'];
 
 async function suite(label) {
   console.log(`\n=== ${label} ===`);
@@ -64,13 +64,13 @@ async function suite(label) {
   v = await visit({ gpc: true }); ok('no banner, nothing loads', !(await v.banner()) && v.trackers().length === 0, v.trackers().join(' ')); ok('recorded as gpc', v.posts.some(p => p.includes('"gpc"') && p.startsWith('consent')), v.posts.join()); ok('notice shown', await v.page.$('.mktgc-toast') !== null); await v.close();
   console.log('Healthcare, Allow all');
   settings({ ...PRE.healthcare, biz_name: 'Test Co' }); v = await visit(); await v.click('all');
-  for (const t of ['gtm.js', 'cdn.callrail.com', 'js.callrail.com']) ok('loads ' + t, v.has(t)); for (const t of ['clarity.ms', 'hotjar.com', 'facebook', 'doubleclick']) ok('never loads ' + t, !v.has(t));
+  for (const t of ['gtm.js', 'cdn.callrail.com', 'js.callrail.com']) ok('loads ' + t, v.has(t)); ok('Analytics itself still reports', v.has('google-analytics.com/g/collect')); for (const t of ['clarity.ms', 'hotjar.com', 'facebook', 'doubleclick', 'googlesyndication']) ok('never loads ' + t, !v.has(t));
   ok('ad signals stay denied', (await v.consent()).includes('update granted denied'), JSON.stringify(await v.consent())); await v.close();
   console.log('Standard (local business)');
   settings({ ...PRE.small_business, biz_name: 'Test Co' });
   v = await visit(); ok('Arizona visitor: banner + tracking on', (await v.banner()) && TRK.every(t => v.has(t)), TRK.filter(t => !v.has(t)).join()); ok('consent default granted', (await v.consent())[0] === 'default granted granted'); v.hits.length = 0;
   await Promise.all([v.page.waitForNavigation({ waitUntil: 'networkidle0' }), v.page.click('#cc-main .cm [data-role="necessary"]')]);
-  const t = v.trackers(); ok('Decline: only cookie-free Google left', t.length > 0 && t.every(x => x.includes('googletagmanager.com')), t.join(' ')); ok('consent denied after decline', (await v.consent())[0] === 'default denied denied', JSON.stringify(await v.consent())); await v.close();
+  const t = v.trackers(); ok('Decline: only cookie-free Google left', t.length > 0 && t.every(x => /googletagmanager\.com|google-analytics\.com/.test(x)), t.join(' ')); ok('consent denied after decline', (await v.consent())[0] === 'default denied denied', JSON.stringify(await v.consent())); await v.close();
   for (const tz of ['America/Los_Angeles', 'Europe/Berlin']) { v = await visit({ tz }); ok(tz + ': nothing before a choice', v.trackers().length === 0, v.trackers().join(' ')); await v.close(); }
   v = await visit({ gpc: true }); ok('GPC: marketing off, analytics on', v.has('gtm.js') && !v.has('callrail') && !v.has('facebook') && !v.has('doubleclick'), v.trackers().join(' ')); await v.close();
 }

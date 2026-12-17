@@ -77,6 +77,17 @@
 		};
 	});
 
+	/* Same rule for direct network calls: allowed tools often report to other tools' addresses (Google Analytics to Google Ads). */
+	function refused(url) { var cat = rule(url && url.url ? url.url : url); return cat && cat !== 'functional' && !S.allowed(cat); }
+	var fetch0 = w.fetch, beacon0 = navigator.sendBeacon;
+	if (fetch0) { w.fetch = function (u) { return refused(u) ? Promise.resolve(new Response(null, { status: 204 })) : fetch0.apply(w, arguments); }; }
+	if (beacon0) { navigator.sendBeacon = function (u) { return refused(u) ? true : beacon0.apply(navigator, arguments); }; }
+	(function () {
+		var D = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'), open0 = XMLHttpRequest.prototype.open;
+		Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, enumerable: D.enumerable, get: D.get, set: function (v) { if (!refused(v)) { D.set.call(this, v); } } });
+		XMLHttpRequest.prototype.open = function (m, u) { if (refused(u)) { arguments[1] = 'data:,'; } return open0.apply(this, arguments); };
+	})();
+
 	function unpack(el) {
 		var b = atob(el.getAttribute('data-mktgc-p')), u = new Uint8Array(b.length);
 		for (var i = 0; i < b.length; i++) { u[i] = b.charCodeAt(i); }

@@ -26,16 +26,16 @@
 html:not(.cc--darkmode) #cc-main { --cc-bg: #fff; --cc-primary-color: #16191f; --cc-secondary-color: #4b5260; --cc-cookie-category-block-bg: #f5f6f8; --cc-cookie-category-block-border: #f5f6f8; --cc-cookie-category-block-hover-bg: #eef0f3; --cc-cookie-category-block-hover-border: #eef0f3; }
 #cc-main .cm, #cc-main .pm { box-shadow: 0 1px 2px rgba(15, 20, 30, .08), 0 18px 50px -8px rgba(15, 20, 30, .28); }
 #cc-main .cm__title { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -.005em; text-wrap: balance; }
-#cc-main .cm__title + .cm__desc { margin-top: .5rem; }
-#cc-main .cm__desc { font-size: .9375rem; line-height: 1.55; padding-bottom: 0; }
+#cc-main .cm__title + .cm__desc { margin-top: .5rem !important; }
+#cc-main .cm__desc { font-size: 1rem; line-height: 1.55; padding-bottom: 0; }
 #cc-main .cm__btns { border-top: 0; }
-#cc-main .cm__btn, #cc-main .pm__btn { min-height: 48px; font-size: .9375rem; border-width: 1.5px; transition: background-color .15s, color .15s; }
+#cc-main .cm__btn, #cc-main .pm__btn { min-height: 48px; font-size: 1rem; border-width: 1.5px; transition: background-color .15s, color .15s; }
 #cc-main button:focus-visible, #cc-main a:focus-visible, #cc-main input:focus-visible { outline: 3px solid var(--mc-accent-text); outline-offset: 2px; }
 /* "Choose" sits on the same layer as a plain text button. */
 #cc-main .cm__btn[data-role="show"] { background: transparent; border-color: transparent; color: var(--cc-secondary-color); min-height: 40px; font-weight: 500; }
 #cc-main .cm__btn[data-role="show"]:hover { color: var(--cc-primary-color); background: transparent; border-color: transparent; }
 #cc-main .cm__btn[data-role="show"] > span { border-bottom: 1px solid currentColor; padding-bottom: 1px; }
-#cc-main .mktgc-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .75rem; font-size: .8125rem; }
+#cc-main .mktgc-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .75rem; font-size: .875rem; }
 #cc-main .mktgc-links a { color: var(--cc-secondary-color); font-weight: 500; background: none; text-decoration: underline; text-underline-offset: 3px; }
 #cc-main .mktgc-links a:hover { color: var(--cc-primary-color); }
 #cc-main .mktgc-logo { display: block; max-height: 32px; max-width: 160px; width: auto; margin: 0 1.75rem .875rem; object-fit: contain; object-position: left; }
