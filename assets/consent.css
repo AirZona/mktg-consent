@@ -89,3 +89,9 @@ html.show--consent .mktgc-badge { display: none; }
 .mktgc-table { width: 100%; border-collapse: collapse; font-size: .9375em; }
 .mktgc-table th, .mktgc-table td { text-align: left; vertical-align: top; padding: .625em .75em .625em 0; border-bottom: 1px solid rgba(120, 130, 145, .3); }
 .mktgc-table code { font-size: .9em; white-space: nowrap; }
+.mktgc-policy { box-sizing: border-box; max-width: 50rem; margin: 2.5rem auto 4.5rem; padding: 0 1.25rem; line-height: 1.65; }
+.mktgc-policy h1 { margin: 0 0 1rem; }
+.mktgc-policy h2 { margin: 2.25rem 0 .75rem; }
+.mktgc-policy h3 { margin: 1.75rem 0 .5rem; }
+.mktgc-policy ul { padding-left: 1.25rem; }
+.mktgc-policy li { margin: .35rem 0; }

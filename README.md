@@ -20,7 +20,7 @@ Self-hosted cookie consent for WordPress: banner, tracker blocking, consent reco
 
 Sites set to "early" install it on their next check. The rest install it 48 hours after they first see it. To stop a bad release, delete it within that window.
 
-`MKTGC_UPDATE_REPO` in `includes/updates.php` must hold the repository address. Until it does, updates are off.
+Sites check https://github.com/AirZona/mktg-consent for releases. A site can point elsewhere by defining `MKTGC_UPDATE_REPO` in wp-config.php.
 
 ## Tests
 Needs Docker, Node and Chrome. `docker-compose -f tests/docker-compose.yml up -d`, then `node tests/admin.mjs` and `node tests/run.mjs`, one after the other (they share the test site's settings).

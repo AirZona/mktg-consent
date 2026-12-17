@@ -15,7 +15,7 @@ class MKTGC_Policy {
 		add_shortcode( 'cookie_declaration', array( __CLASS__, 'table' ) );
 		add_action( 'wp_enqueue_scripts', function () {
 			$p = get_post();
-			if ( is_singular() && $p && preg_match( '/\[(mktgc_cookie_table|cookie_declaration)/', $p->post_content ) ) {
+			if ( is_singular() && $p && preg_match( '/\[(mktgc_cookie_table|cookie_declaration)|mktgc-policy/', $p->post_content ) ) {
 				wp_enqueue_style( 'mktgc-consent', MKTGC_URL . 'assets/consent.css', array(), MKTGC_VERSION );
 			}
 		} );
@@ -231,10 +231,16 @@ class MKTGC_Policy {
 		return array( 'cookie' => array( 'Cookie Policy', 'page_cookie', 'cookie-policy' ), 'privacy' => array( 'Privacy Policy', 'page_privacy', 'privacy-policy' ), 'terms' => array( 'Terms of Use', 'page_terms', 'terms-of-use' ) );
 	}
 
+	/** Page content: a readable column, because many page templates (Elementor ones especially) add no margins of their own. */
+	public static function wrap( $type, $title = false ) {
+		$h = $title ? '<h1>' . esc_html( self::types()[ $type ][0] ) . '</h1>' : '';
+		return "<!-- wp:html -->\n<div class=\"mktgc-policy\">" . $h . call_user_func( array( __CLASS__, $type ) ) . "</div>\n<!-- /wp:html -->";
+	}
+
 	/** Always makes a new draft. Existing pages are never changed from here. */
 	public static function make_draft( $type ) {
 		$t = self::types()[ $type ];
 		return wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_title' => $t[0], 'post_name' => $t[2], 'comment_status' => 'closed', 'ping_status' => 'closed',
-			'post_content' => "<!-- wp:html -->\n" . call_user_func( array( __CLASS__, $type ) ) . "\n<!-- /wp:html -->", 'meta_input' => array( '_mktgc_policy' => $type ) ), true );
+			'post_content' => self::wrap( $type ), 'meta_input' => array( '_mktgc_policy' => $type ) ), true );
 	}
 }

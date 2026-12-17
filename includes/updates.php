@@ -7,7 +7,7 @@ class MKTGC_Updates {
 	public static function init() {
 		// Set once the repository exists. A site can override it in wp-config.php.
 		if ( ! defined( 'MKTGC_UPDATE_REPO' ) ) {
-			define( 'MKTGC_UPDATE_REPO', '' );
+			define( 'MKTGC_UPDATE_REPO', 'https://github.com/AirZona/mktg-consent/' );
 		}
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto' ), 20, 2 );
 		if ( ! MKTGC_UPDATE_REPO ) {
